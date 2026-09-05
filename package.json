@@ -1,0 +1,28 @@
+{
+  "name": "db-vizier",
+  "version": "1.0.0",
+  "description": "DBVizier — Automated Telegram Daily Standup & Employee Intelligence System",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "keywords": [
+    "telegram",
+    "standup",
+    "bot",
+    "automation",
+    "ai",
+    "agile"
+  ],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "node-cron": "^3.0.3",
+    "sqlite3": "^5.1.7",
+    "telegraf": "^4.16.3"
+  }
+}

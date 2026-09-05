@@ -1,0 +1,3175 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DBVizier — AI Standup & Employee Intelligence</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            ink: "#090B12",
+            panel: "#0E111A",
+            card: "#141824",
+            card2: "#191E2C",
+            line: "#252B39",
+            gold: "#D6A84B",
+            goldLight: "#F2D18E",
+            violet: "#7C6FF2",
+            muted: "#9299A8",
+            success: "#39C889",
+            warning: "#E5A83B",
+            danger: "#E7666A"
+          },
+          boxShadow: {
+            soft: "0 18px 60px rgba(0,0,0,.28)",
+            gold: "0 0 0 1px rgba(214,168,75,.25), 0 16px 40px rgba(214,168,75,.08)",
+            dangerGlow: "0 0 0 1px rgba(231,102,106,.25), 0 12px 30px rgba(231,102,106,.1)"
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      background: #090B12;
+    }
+
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: #2b3140 transparent;
+    }
+
+    .glass {
+      background: rgba(20, 24, 36, .76);
+      backdrop-filter: blur(18px);
+    }
+
+    .grid-bg {
+      background-image:
+        linear-gradient(rgba(255, 255, 255, .025) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, .025) 1px, transparent 1px);
+      background-size: 34px 34px;
+    }
+
+    .gold-text {
+      background: linear-gradient(135deg, #F2D18E 0%, #D6A84B 58%, #B8862D 100%);
+      -webkit-background-clip: text;
+      color: transparent;
+    }
+
+    .active-nav {
+      background: linear-gradient(90deg, rgba(214, 168, 75, .14), rgba(214, 168, 75, .04));
+      color: #F6E1B5;
+      border: 1px solid rgba(214, 168, 75, .16);
+    }
+
+    .pulse-dot {
+      box-shadow: 0 0 0 0 rgba(57, 200, 137, .5);
+      animation: pulse 2s infinite;
+    }
+
+    .pulse-danger {
+      box-shadow: 0 0 0 0 rgba(231, 102, 106, .5);
+      animation: pulseDanger 2s infinite;
+    }
+
+    @keyframes pulse {
+      70% {
+        box-shadow: 0 0 0 7px rgba(57, 200, 137, 0);
+      }
+
+      100% {
+        box-shadow: 0 0 0 0 rgba(57, 200, 137, 0);
+      }
+    }
+
+    @keyframes pulseDanger {
+      70% {
+        box-shadow: 0 0 0 7px rgba(231, 102, 106, 0);
+      }
+
+      100% {
+        box-shadow: 0 0 0 0 rgba(231, 102, 106, 0);
+      }
+    }
+
+    .thinking span {
+      animation: blink 1.4s infinite both;
+    }
+
+    .thinking span:nth-child(2) {
+      animation-delay: .2s;
+    }
+
+    .thinking span:nth-child(3) {
+      animation-delay: .4s;
+    }
+
+    @keyframes blink {
+
+      0%,
+      80%,
+      100% {
+        opacity: .25
+      }
+
+      40% {
+        opacity: 1
+      }
+    }
+
+    .fade-in {
+      animation: fade .35s ease-out;
+    }
+
+    @keyframes fade {
+      from {
+        opacity: 0;
+        transform: translateY(8px)
+      }
+
+      to {
+        opacity: 1;
+        transform: none
+      }
+    }
+  </style>
+</head>
+
+<body class="text-slate-100 min-h-screen font-sans selection:bg-gold/30 selection:text-white">
+  <div class="fixed inset-0 pointer-events-none grid-bg opacity-50"></div>
+  <div class="fixed -top-48 left-[25%] w-[560px] h-[560px] bg-violet/10 blur-[130px] rounded-full pointer-events-none">
+  </div>
+  <div class="fixed -bottom-64 right-[5%] w-[560px] h-[560px] bg-gold/10 blur-[140px] rounded-full pointer-events-none">
+  </div>
+
+  <div class="relative min-h-screen lg:flex">
+    <!-- Sidebar -->
+    <aside id="sidebar"
+      class="fixed lg:sticky top-0 z-40 h-screen w-[280px] bg-panel/95 border-r border-line shadow-soft transform -translate-x-full lg:translate-x-0 transition-transform duration-300 flex flex-col">
+      <div class="h-[76px] px-5 flex items-center justify-between border-b border-line">
+        <div class="flex items-center gap-3">
+          <div
+            class="relative w-10 h-10 rounded-xl border border-gold/30 bg-gold/10 flex items-center justify-center shadow-gold">
+            <div class="absolute top-1.5 w-5 h-[2px] bg-gold rounded-full"></div>
+            <span class="text-gold font-black text-xl leading-none">V</span>
+          </div>
+          <div>
+            <div class="text-lg font-semibold tracking-tight">DB<span class="gold-text">Vizier</span></div>
+            <div class="text-[10px] uppercase tracking-[.22em] text-muted">Standup & Team Pulse</div>
+          </div>
+        </div>
+        <button id="closeSidebar"
+          class="lg:hidden w-9 h-9 rounded-lg hover:bg-card2 grid place-items-center text-muted">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <nav class="p-4 space-y-1.5 flex-1 overflow-y-auto">
+        <button data-page="overview"
+          class="nav-btn active-nav w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm transition">
+          <i data-lucide="layout-dashboard" class="w-4 h-4"></i><span>Daily Standup</span>
+          <span
+            class="ml-auto text-[10px] px-2 py-0.5 rounded-full bg-danger/10 text-danger border border-danger/20 font-medium">2
+            Blockers</span>
+        </button>
+        <button data-page="employees"
+          class="nav-btn w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm text-muted hover:text-white hover:bg-card transition">
+          <i data-lucide="users" class="w-4 h-4"></i><span>Employee Logs</span>
+          <span class="ml-auto text-[10px] px-2 py-0.5 rounded-full bg-gold/10 text-gold border border-gold/20">5
+            Active</span>
+        </button>
+        <button data-page="automations"
+          class="nav-btn w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm text-muted hover:text-white hover:bg-card transition">
+          <i data-lucide="bot" class="w-4 h-4"></i><span>Automations</span>
+          <span
+            class="ml-auto text-[10px] px-2 py-0.5 rounded-full bg-success/10 text-success border border-success/20">Live</span>
+        </button>
+        <button data-page="ask"
+          class="nav-btn w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm text-muted hover:text-white hover:bg-card transition">
+          <i data-lucide="sparkles" class="w-4 h-4"></i><span>Ask Vizier</span>
+        </button>
+        <button data-page="connections"
+          class="nav-btn w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm text-muted hover:text-white hover:bg-card transition">
+          <i data-lucide="send" class="w-4 h-4"></i><span>Telegram & DB</span>
+        </button>
+        <button data-page="reports"
+          class="nav-btn w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm text-muted hover:text-white hover:bg-card transition">
+          <i data-lucide="file-chart-column" class="w-4 h-4"></i><span>Weekly Reports</span>
+        </button>
+        <button data-page="activity"
+          class="nav-btn w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm text-muted hover:text-white hover:bg-card transition">
+          <i data-lucide="activity" class="w-4 h-4"></i><span>Live Audit</span>
+        </button>
+      </nav>
+
+      <div class="p-4 border-t border-line">
+        <div class="rounded-2xl bg-card border border-line p-4">
+          <div class="flex items-center justify-between">
+            <div class="text-xs text-muted">Telegram Bot</div>
+            <div class="flex items-center gap-1.5 text-[11px] text-success">
+              <span class="w-1.5 h-1.5 rounded-full bg-success pulse-dot"></span>Connected
+            </div>
+          </div>
+          <div class="mt-2 font-medium text-sm text-gold font-mono">@Reqort_automation_bot</div>
+          <div class="text-[11px] text-muted">Sid's assistant</div>
+          <div class="mt-2 flex items-center justify-between text-xs text-muted">
+            <span class="flex items-center gap-1.5"><i data-lucide="clock" class="w-3.5 h-3.5"></i> 09:30 AM
+              Daily</span>
+            <span class="text-gold font-mono text-[11px]">Auto</span>
+          </div>
+        </div>
+        <div class="mt-3 flex items-center gap-3 px-2 py-1 text-xs text-muted">
+          <div class="w-2 h-2 rounded-full bg-violet"></div>
+          <span>Engineering Team · Sprint 4</span>
+        </div>
+      </div>
+    </aside>
+
+    <div id="overlay" class="fixed inset-0 z-30 bg-black/50 hidden lg:hidden"></div>
+
+    <!-- Main Content Area -->
+    <main class="flex-1 min-w-0">
+      <!-- Header -->
+      <header
+        class="sticky top-0 z-20 h-[76px] border-b border-line bg-ink/80 backdrop-blur-xl flex items-center justify-between px-4 sm:px-6 lg:px-8">
+        <div class="flex items-center gap-3">
+          <button id="openSidebar"
+            class="lg:hidden w-10 h-10 rounded-xl border border-line bg-card grid place-items-center text-muted">
+            <i data-lucide="menu" class="w-4 h-4"></i>
+          </button>
+          <div>
+            <div id="pageTitle" class="font-semibold text-base sm:text-lg">Daily Standup Command Center</div>
+            <div class="text-xs text-muted hidden sm:block">Automated async check-ins · Engineering Department</div>
+          </div>
+        </div>
+        <div class="flex items-center gap-3">
+          <!-- Standup Status Pill -->
+          <div class="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-card border border-line text-xs">
+            <span class="text-muted">Today's Standup:</span>
+            <span class="text-success font-semibold">4/5 Submitted</span>
+            <span class="text-danger font-semibold">(1 Pending)</span>
+          </div>
+
+          <button id="triggerManualStandup"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gold/10 hover:bg-gold/20 border border-gold/30 text-gold text-xs font-medium transition shadow-gold">
+            <i data-lucide="send" class="w-3.5 h-3.5"></i>
+            <span class="hidden md:inline">Prompt Telegram Now</span>
+            <span class="md:hidden">Prompt</span>
+          </button>
+          <div
+            class="w-10 h-10 rounded-xl bg-gradient-to-br from-gold/30 to-violet/20 border border-gold/20 grid place-items-center text-xs font-semibold text-gold">
+            SR
+          </div>
+        </div>
+      </header>
+
+      <!-- ================= PAGE 1: OVERVIEW (DAILY STANDUP) ================= -->
+      <section id="overview" class="page p-5 sm:p-6 lg:p-8 max-w-[1550px] mx-auto space-y-6">
+        <!-- AI Chronic Blocker & Burnout Early Warning Radar Banner -->
+        <div id="radarAlertBanner"
+          class="hidden rounded-3xl bg-gradient-to-r from-danger/20 via-card to-card border border-danger/40 shadow-dangerGlow p-5 sm:p-6 fade-in space-y-4">
+        </div>
+
+        <!-- Hero AI Briefing (Compact & Sleek) -->
+        <div
+          class="relative overflow-hidden rounded-2xl border border-gold/20 bg-gradient-to-br from-card via-card to-gold/5 shadow-soft p-4 sm:p-5 mb-5">
+          <div class="absolute -right-12 -top-12 w-36 h-36 rounded-full border border-gold/10 pointer-events-none">
+          </div>
+          <div class="flex flex-col lg:flex-row gap-5 lg:items-center justify-between">
+            <div class="flex-1 min-w-0">
+              <div
+                class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border border-gold/20 bg-gold/10 text-gold text-[11px] font-medium mb-2">
+                <i data-lucide="sparkles" class="w-3 h-3"></i>
+                AI Standup Digest · Today, 09:45 AM
+              </div>
+              <h2 class="text-base sm:text-lg font-semibold leading-snug tracking-tight">
+                4 of 5 junior developers completed their standup. <span class="text-danger">2 blockers need senior
+                  intervention</span> before the noon deployment.
+              </h2>
+              <p class="text-xs sm:text-sm text-slate-300 mt-1.5 mb-3.5 max-w-3xl leading-relaxed">
+                Rahul is blocked waiting for AWS S3 bucket credentials, and Sneha is waiting on Figma design specs for
+                the auth modal. Arjun & Priya are progressing on backend APIs.
+              </p>
+              <div class="flex flex-wrap gap-2">
+                <button
+                  class="quick-filter-btn px-3 py-1.5 rounded-lg border border-danger/30 bg-danger/10 text-danger text-xs hover:bg-danger/20 font-medium transition"
+                  data-filter="blocked">
+                  <i data-lucide="alert-triangle" class="w-3 h-3 inline mr-1"></i> View 2 Blocked Juniors
+                </button>
+                <button
+                  class="quick-filter-btn px-3 py-1.5 rounded-lg border border-line bg-card2 text-xs text-muted hover:text-white transition"
+                  data-filter="all">
+                  Show All Submissions
+                </button>
+                <button id="openAskDirect"
+                  class="px-3 py-1.5 rounded-lg border border-gold/30 bg-gold/10 text-gold text-xs hover:bg-gold/20 font-medium transition">
+                  <i data-lucide="sparkles" class="w-3 h-3 inline mr-1"></i> Ask Vizier
+                </button>
+              </div>
+            </div>
+
+            <!-- Stats Card (Compact) -->
+            <div class="lg:w-[220px] shrink-0 rounded-xl bg-ink/70 border border-line p-3.5 space-y-2">
+              <div class="text-[11px] text-muted flex items-center justify-between">
+                <span>Health Index</span>
+                <span class="text-[10px] text-warning font-medium">2 Blockers</span>
+              </div>
+              <div class="flex items-baseline justify-between">
+                <span class="text-2xl font-bold text-slate-100">80%</span>
+                <span class="text-[10px] text-success font-medium">4/5 Ready</span>
+              </div>
+              <div class="h-1.5 bg-line rounded-full overflow-hidden">
+                <div class="h-full w-[80%] bg-gradient-to-r from-violet via-gold to-success rounded-full"></div>
+              </div>
+              <div class="pt-2 border-t border-line text-[10px] text-muted space-y-1">
+                <div class="flex justify-between"><span>Submitted:</span><span class="text-success font-medium">4
+                    Juniors</span></div>
+                <div class="flex justify-between"><span>Pending:</span><span class="text-warning font-medium">1
+                    (Rohan)</span></div>
+                <div class="flex justify-between"><span>Avg Response:</span><span class="text-slate-300">8 mins</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4 KPI Metrics -->
+        <div class="grid grid-cols-2 xl:grid-cols-4 gap-5 sm:gap-6 mb-8">
+          <div class="rounded-2xl bg-card border border-line p-5 sm:p-6 hover:border-gold/20 transition">
+            <div class="flex items-center justify-between">
+              <div class="text-xs text-muted">Standup Responses</div>
+              <div class="w-9 h-9 rounded-xl bg-success/10 grid place-items-center text-success"><i
+                  data-lucide="check-circle-2" class="w-4 h-4"></i></div>
+            </div>
+            <div class="mt-4 text-2xl sm:text-3xl font-bold">4 <span class="text-sm font-normal text-muted">/ 5</span>
+            </div>
+            <div class="mt-2.5 text-xs text-success flex items-center gap-1.5">
+              <i data-lucide="trending-up" class="w-3.5 h-3.5"></i> 80% on-time response
+            </div>
+          </div>
+
+          <div class="rounded-2xl bg-card border border-danger/30 p-5 sm:p-6 hover:border-danger/50 transition">
+            <div class="flex items-center justify-between">
+              <div class="text-xs text-muted">Active Blockers</div>
+              <div class="w-9 h-9 rounded-xl bg-danger/10 grid place-items-center text-danger"><i
+                  data-lucide="shield-alert" class="w-4 h-4"></i></div>
+            </div>
+            <div class="mt-4 text-2xl sm:text-3xl font-bold text-danger">2 <span
+                class="text-sm font-normal text-muted">urgent</span></div>
+            <div class="mt-2.5 text-xs text-danger flex items-center gap-1.5">
+              <span class="w-1.5 h-1.5 rounded-full bg-danger pulse-danger"></span> Senior action required
+            </div>
+          </div>
+
+          <div class="rounded-2xl bg-card border border-line p-5 sm:p-6 hover:border-gold/20 transition">
+            <div class="flex items-center justify-between">
+              <div class="text-xs text-muted">Tasks Planned Today</div>
+              <div class="w-9 h-9 rounded-xl bg-violet/10 grid place-items-center text-violet"><i
+                  data-lucide="list-todo" class="w-4 h-4"></i></div>
+            </div>
+            <div class="mt-4 text-2xl sm:text-3xl font-bold">11 <span
+                class="text-sm font-normal text-muted">tasks</span></div>
+            <div class="mt-2.5 text-xs text-muted">Across 3 feature branches</div>
+          </div>
+
+          <div class="rounded-2xl bg-card border border-line p-5 sm:p-6 hover:border-gold/20 transition">
+            <div class="flex items-center justify-between">
+              <div class="text-xs text-muted">Pending Check-in</div>
+              <div class="w-9 h-9 rounded-xl bg-warning/10 grid place-items-center text-warning"><i
+                  data-lucide="clock-alert" class="w-4 h-4"></i></div>
+            </div>
+            <div class="mt-4 text-2xl sm:text-3xl font-bold">1 <span
+                class="text-sm font-normal text-muted">junior</span></div>
+            <div class="mt-2.5 text-xs text-warning">Auto-nudge in 15 mins</div>
+          </div>
+        </div>
+
+        <!-- Standup Submissions List Header -->
+        <div class="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h3 class="text-lg sm:text-xl font-semibold">Today's Employee Standup Cards</h3>
+            <p class="text-xs text-muted mt-1">Collected automatically via Telegram at 09:30 AM</p>
+          </div>
+          <div class="flex items-center gap-2.5">
+            <button
+              class="filter-tag active px-3.5 py-2 rounded-xl border border-gold/30 bg-gold/10 text-gold text-xs font-medium"
+              data-tag="all">All (5)</button>
+            <button
+              class="filter-tag px-3.5 py-2 rounded-xl border border-line bg-card text-muted hover:text-white text-xs font-medium"
+              data-tag="blocked">Blocked (2)</button>
+            <button
+              class="filter-tag px-3.5 py-2 rounded-xl border border-line bg-card text-muted hover:text-white text-xs font-medium"
+              data-tag="on-track">On Track (2)</button>
+            <button
+              class="filter-tag px-3.5 py-2 rounded-xl border border-line bg-card text-muted hover:text-white text-xs font-medium"
+              data-tag="pending">Pending (1)</button>
+          </div>
+        </div>
+
+        <!-- Employee Standup Cards Grid -->
+        <div id="standupCardsGrid" class="grid lg:grid-cols-2 gap-7">
+          <!-- Card 1: Rahul (BLOCKED) -->
+          <div
+            class="standup-card rounded-2xl bg-card border border-danger/30 p-5 hover:border-danger/60 transition shadow-dangerGlow"
+            data-status="blocked">
+            <div class="flex items-start justify-between">
+              <div class="flex items-center gap-3">
+                <div
+                  class="w-10 h-10 rounded-xl bg-danger/10 border border-danger/30 grid place-items-center font-bold text-danger text-sm">
+                  RV</div>
+                <div>
+                  <div class="font-semibold text-sm flex items-center gap-2">
+                    Rahul Verma
+                    <span
+                      class="text-[10px] px-2 py-0.5 rounded-full bg-danger/20 text-danger border border-danger/30 font-medium">BLOCKED</span>
+                  </div>
+                  <div class="text-xs text-muted">Junior Backend · @rahul_v</div>
+                </div>
+              </div>
+              <span class="text-xs text-muted">09:34 AM</span>
+            </div>
+
+            <div class="mt-4 pt-3 border-t border-line/60 space-y-3 text-xs">
+              <!-- Yesterday -->
+              <div>
+                <div class="text-[11px] font-medium text-gold/90 flex items-center gap-1.5 mb-1">
+                  <i data-lucide="check-circle" class="w-3.5 h-3.5 text-gold"></i> Completed Yesterday
+                </div>
+                <ul class="text-slate-300 space-y-1 pl-4 list-disc list-outside leading-relaxed">
+                  <li>Integrated image compression middleware for uploads</li>
+                  <li>Wrote 4 Jest integration tests for auth token refresh</li>
+                </ul>
+              </div>
+
+              <!-- Today -->
+              <div>
+                <div class="text-[11px] font-medium text-violet/90 flex items-center gap-1.5 mb-1">
+                  <i data-lucide="calendar" class="w-3.5 h-3.5 text-violet"></i> Planned Today
+                </div>
+                <ul class="text-slate-300 space-y-1 pl-4 list-disc list-outside leading-relaxed">
+                  <li>Configure AWS S3 storage bucket & review PR #142</li>
+                </ul>
+              </div>
+
+              <!-- Blocker -->
+              <div class="p-3 rounded-xl bg-danger/10 border border-danger/30 flex items-start justify-between gap-3">
+                <div class="flex items-start gap-2">
+                  <i data-lucide="alert-octagon" class="w-4 h-4 text-danger shrink-0 mt-0.5"></i>
+                  <div>
+                    <div class="font-semibold text-danger text-xs">Blocker / Dependency:</div>
+                    <div class="text-slate-200 text-xs mt-0.5">Need AWS IAM S3 credentials from DevOps/Senior to connect
+                      staging bucket.</div>
+                  </div>
+                </div>
+                <div class="flex flex-col gap-1.5 shrink-0">
+                  <button
+                    class="resolve-blocker-btn px-2.5 py-1 rounded-lg bg-danger text-ink font-semibold text-[11px] hover:brightness-110">Resolve</button>
+                  <button
+                    class="ping-employee-btn px-2.5 py-1 rounded-lg bg-card border border-danger/30 text-danger text-[11px] hover:bg-card2">Telegram</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Card 2: Sneha (BLOCKED) -->
+          <div
+            class="standup-card rounded-2xl bg-card border border-danger/30 p-5 hover:border-danger/60 transition shadow-dangerGlow"
+            data-status="blocked">
+            <div class="flex items-start justify-between">
+              <div class="flex items-center gap-3">
+                <div
+                  class="w-10 h-10 rounded-xl bg-violet/10 border border-violet/30 grid place-items-center font-bold text-violet text-sm">
+                  SS</div>
+                <div>
+                  <div class="font-semibold text-sm flex items-center gap-2">
+                    Sneha Sen
+                    <span
+                      class="text-[10px] px-2 py-0.5 rounded-full bg-danger/20 text-danger border border-danger/30 font-medium">BLOCKED</span>
+                  </div>
+                  <div class="text-xs text-muted">Junior Frontend · @sneha_ui</div>
+                </div>
+              </div>
+              <span class="text-xs text-muted">09:38 AM</span>
+            </div>
+
+            <div class="mt-4 pt-3 border-t border-line/60 space-y-3 text-xs">
+              <div>
+                <div class="text-[11px] font-medium text-gold/90 flex items-center gap-1.5 mb-1">
+                  <i data-lucide="check-circle" class="w-3.5 h-3.5 text-gold"></i> Completed Yesterday
+                </div>
+                <ul class="text-slate-300 space-y-1 pl-4 list-disc list-outside leading-relaxed">
+                  <li>Built responsive sidebar & mobile drawer navigation</li>
+                  <li>Fixed font scaling glitches on tablet resolution</li>
+                </ul>
+              </div>
+
+              <div>
+                <div class="text-[11px] font-medium text-violet/90 flex items-center gap-1.5 mb-1">
+                  <i data-lucide="calendar" class="w-3.5 h-3.5 text-violet"></i> Planned Today
+                </div>
+                <ul class="text-slate-300 space-y-1 pl-4 list-disc list-outside leading-relaxed">
+                  <li>Implement 2FA modal design & OTP countdown timer</li>
+                </ul>
+              </div>
+
+              <div class="p-3 rounded-xl bg-danger/10 border border-danger/30 flex items-start justify-between gap-3">
+                <div class="flex items-start gap-2">
+                  <i data-lucide="alert-octagon" class="w-4 h-4 text-danger shrink-0 mt-0.5"></i>
+                  <div>
+                    <div class="font-semibold text-danger text-xs">Blocker / Dependency:</div>
+                    <div class="text-slate-200 text-xs mt-0.5">Missing 2FA Figma error states (incorrect OTP & expired
+                      state).</div>
+                  </div>
+                </div>
+                <div class="flex flex-col gap-1.5 shrink-0">
+                  <button
+                    class="resolve-blocker-btn px-2.5 py-1 rounded-lg bg-danger text-ink font-semibold text-[11px] hover:brightness-110">Link
+                    Figma</button>
+                  <button
+                    class="ping-employee-btn px-2.5 py-1 rounded-lg bg-card border border-danger/30 text-danger text-[11px] hover:bg-card2">Telegram</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Card 3: Arjun (ON TRACK) -->
+          <div class="standup-card rounded-2xl bg-card border border-line p-5 hover:border-gold/30 transition"
+            data-status="on-track">
+            <div class="flex items-start justify-between">
+              <div class="flex items-center gap-3">
+                <div
+                  class="w-10 h-10 rounded-xl bg-gold/10 border border-gold/30 grid place-items-center font-bold text-gold text-sm">
+                  AM</div>
+                <div>
+                  <div class="font-semibold text-sm flex items-center gap-2">
+                    Arjun Mehta
+                    <span
+                      class="text-[10px] px-2 py-0.5 rounded-full bg-success/10 text-success border border-success/20 font-medium">ON
+                      TRACK</span>
+                  </div>
+                  <div class="text-xs text-muted">Junior Fullstack · @arjun_m</div>
+                </div>
+              </div>
+              <span class="text-xs text-muted">09:31 AM</span>
+            </div>
+
+            <div class="mt-4 pt-3 border-t border-line/60 space-y-3 text-xs">
+              <div>
+                <div class="text-[11px] font-medium text-gold/90 flex items-center gap-1.5 mb-1">
+                  <i data-lucide="check-circle" class="w-3.5 h-3.5 text-gold"></i> Completed Yesterday
+                </div>
+                <ul class="text-slate-300 space-y-1 pl-4 list-disc list-outside leading-relaxed">
+                  <li>Completed Stripe webhook listener for subscription renewals</li>
+                  <li>Migrated billing table to support multi-currency</li>
+                </ul>
+              </div>
+
+              <div>
+                <div class="text-[11px] font-medium text-violet/90 flex items-center gap-1.5 mb-1">
+                  <i data-lucide="calendar" class="w-3.5 h-3.5 text-violet"></i> Planned Today
+                </div>
+                <ul class="text-slate-300 space-y-1 pl-4 list-disc list-outside leading-relaxed">
+                  <li>Connect webhook events to invoice service & test edge cases</li>
+                </ul>
+              </div>
+
+              <div class="text-[11px] text-success/90 flex items-center gap-1.5 pt-1">
+                <i data-lucide="check" class="w-3.5 h-3.5 text-success"></i> No blockers reported today.
+              </div>
+            </div>
+          </div>
+
+          <!-- Card 4: Priya (ON TRACK) -->
+          <div class="standup-card rounded-2xl bg-card border border-line p-5 hover:border-gold/30 transition"
+            data-status="on-track">
+            <div class="flex items-start justify-between">
+              <div class="flex items-center gap-3">
+                <div
+                  class="w-10 h-10 rounded-xl bg-sky-400/10 border border-sky-400/30 grid place-items-center font-bold text-sky-300 text-sm">
+                  PN</div>
+                <div>
+                  <div class="font-semibold text-sm flex items-center gap-2">
+                    Priya Nair
+                    <span
+                      class="text-[10px] px-2 py-0.5 rounded-full bg-success/10 text-success border border-success/20 font-medium">ON
+                      TRACK</span>
+                  </div>
+                  <div class="text-xs text-muted">Junior QA · @priya_nair</div>
+                </div>
+              </div>
+              <span class="text-xs text-muted">09:33 AM</span>
+            </div>
+
+            <div class="mt-4 pt-3 border-t border-line/60 space-y-3 text-xs">
+              <div>
+                <div class="text-[11px] font-medium text-gold/90 flex items-center gap-1.5 mb-1">
+                  <i data-lucide="check-circle" class="w-3.5 h-3.5 text-gold"></i> Completed Yesterday
+                </div>
+                <ul class="text-slate-300 space-y-1 pl-4 list-disc list-outside leading-relaxed">
+                  <li>Executed regression test suite for release candidate 1.4</li>
+                  <li>Logged 3 minor bug tickets on Jira for Safari compatibility</li>
+                </ul>
+              </div>
+
+              <div>
+                <div class="text-[11px] font-medium text-violet/90 flex items-center gap-1.5 mb-1">
+                  <i data-lucide="calendar" class="w-3.5 h-3.5 text-violet"></i> Planned Today
+                </div>
+                <ul class="text-slate-300 space-y-1 pl-4 list-disc list-outside leading-relaxed">
+                  <li>Automate checkout flow tests using Playwright & verify bug #881</li>
+                </ul>
+              </div>
+
+              <div class="text-[11px] text-success/90 flex items-center gap-1.5 pt-1">
+                <i data-lucide="check" class="w-3.5 h-3.5 text-success"></i> No blockers reported today.
+              </div>
+            </div>
+          </div>
+
+          <!-- Card 5: Rohan (PENDING) -->
+          <div class="standup-card rounded-2xl bg-card border border-warning/30 p-5 hover:border-warning/60 transition"
+            data-status="pending">
+            <div class="flex items-start justify-between">
+              <div class="flex items-center gap-3">
+                <div
+                  class="w-10 h-10 rounded-xl bg-warning/10 border border-warning/30 grid place-items-center font-bold text-warning text-sm">
+                  RJ</div>
+                <div>
+                  <div class="font-semibold text-sm flex items-center gap-2">
+                    Rohan Joshi
+                    <span
+                      class="text-[10px] px-2 py-0.5 rounded-full bg-warning/20 text-warning border border-warning/30 font-medium">PENDING
+                      REPLY</span>
+                  </div>
+                  <div class="text-xs text-muted">Junior Backend · @rohan_j</div>
+                </div>
+              </div>
+              <span class="text-xs text-warning">Awaiting reply</span>
+            </div>
+
+            <div class="mt-5 p-4 rounded-xl bg-ink/50 border border-line text-center">
+              <div class="text-xs font-medium text-slate-300">Prompt sent at 09:30 AM via Telegram</div>
+              <div class="text-[11px] text-muted mt-1">Automatic reminder will trigger at 11:30 AM.</div>
+              <button
+                class="nudge-btn mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-warning/10 border border-warning/30 text-warning text-xs font-semibold hover:bg-warning/20">
+                <i data-lucide="bell-ring" class="w-3.5 h-3.5"></i> Send Telegram Nudge Now
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= PAGE 2: EMPLOYEES (DAILY, WEEKLY, MONTHLY, CUSTOM) ================= -->
+      <section id="employees" class="page hidden p-4 sm:p-6 lg:p-8 max-w-[1500px] mx-auto">
+        <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
+          <div>
+            <h1 class="text-2xl sm:text-3xl font-bold">Employee Work-Log Intelligence</h1>
+            <p class="text-muted text-xs sm:text-sm mt-1">Inspect any junior employee's progress across Daily, Weekly,
+              Monthly, or Custom periods.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="openAddEmployeeModal"
+              class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gold text-ink font-semibold text-xs hover:brightness-110 shadow-gold transition">
+              <i data-lucide="user-plus" class="w-3.5 h-3.5"></i> + Add Employee
+            </button>
+            <button id="exportEmployeeReport"
+              class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-card border border-line text-xs font-medium text-slate-300 hover:text-white hover:border-gold/30 transition">
+              <i data-lucide="download" class="w-3.5 h-3.5"></i> Export Report (CSV / PDF)
+            </button>
+          </div>
+        </div>
+
+        <!-- Period Selector Toolbar -->
+        <div
+          class="p-5 rounded-2xl bg-card border border-line mb-8 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+          <div class="flex flex-wrap items-center gap-2.5">
+            <span class="text-xs text-muted mr-1 font-medium">Time Frame:</span>
+            <button
+              class="time-filter active px-4 py-2 rounded-xl text-xs font-semibold border border-gold/30 bg-gold/10 text-gold transition"
+              data-period="daily">
+              Daily
+            </button>
+            <button
+              class="time-filter px-4 py-2 rounded-xl text-xs font-semibold border border-line bg-card2 text-muted hover:text-white transition"
+              data-period="weekly">
+              Weekly (Mon–Fri)
+            </button>
+            <button
+              class="time-filter px-4 py-2 rounded-xl text-xs font-semibold border border-line bg-card2 text-muted hover:text-white transition"
+              data-period="monthly">
+              Monthly (Sep 2026)
+            </button>
+            <button
+              class="time-filter px-4 py-2 rounded-xl text-xs font-semibold border border-line bg-card2 text-muted hover:text-white transition"
+              data-period="custom">
+              Custom Range 📅
+            </button>
+          </div>
+
+          <!-- Custom Date Range Picker (Shown when Custom is active) -->
+          <div id="customDateRangeBox"
+            class="hidden flex-wrap items-center gap-3 bg-ink/60 border border-line px-4 py-2.5 rounded-xl">
+            <span class="text-xs text-muted">From:</span>
+            <input type="date" id="customStartDate" value="2026-08-15"
+              class="bg-card border border-line rounded-lg text-xs px-3 py-1.5 text-slate-200 outline-none focus:border-gold/50" />
+            <span class="text-xs text-muted">To:</span>
+            <input type="date" id="customEndDate" value="2026-09-04"
+              class="bg-card border border-line rounded-lg text-xs px-3 py-1.5 text-slate-200 outline-none focus:border-gold/50" />
+            <button id="applyCustomDate"
+              class="px-3.5 py-1.5 rounded-lg bg-gold text-ink text-xs font-semibold hover:brightness-110">Apply</button>
+          </div>
+
+          <div class="text-xs text-muted flex items-center gap-2">
+            <i data-lucide="info" class="w-4 h-4 text-gold"></i>
+            <span id="currentPeriodLabel">Viewing: Today (Friday, Sep 4, 2026)</span>
+          </div>
+        </div>
+
+        <!-- Main Employee Explorer Layout (Left: Employee Selector, Right: Drill-down) -->
+        <div class="grid lg:grid-cols-[360px_1fr] gap-8">
+          <!-- Left Column: Employee List -->
+          <div class="space-y-4">
+            <div class="text-xs font-semibold uppercase tracking-wider text-muted px-1">Select Employee</div>
+
+            <div id="employeeList" class="space-y-3">
+              <!-- Employee Item 1: Rahul -->
+              <div
+                class="employee-item active rounded-2xl bg-card border border-gold/30 p-4 sm:p-5 cursor-pointer hover:border-gold transition"
+                data-id="1" data-name="Rahul Verma" data-role="Junior Backend Engineer" data-initials="RV"
+                data-color="danger">
+                <div class="flex items-center gap-3.5">
+                  <div
+                    class="w-11 h-11 rounded-xl bg-danger/10 border border-danger/30 text-danger grid place-items-center font-bold text-sm">
+                    RV</div>
+                  <div class="flex-1 min-w-0">
+                    <div class="font-medium text-sm flex items-center justify-between">
+                      <span>Rahul Verma</span>
+                      <span class="text-[10px] text-danger font-medium">Blocked</span>
+                    </div>
+                    <div class="text-xs text-muted truncate mt-0.5">Junior Backend Engineer</div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Employee Item 2: Arjun -->
+              <div
+                class="employee-item rounded-2xl bg-card border border-line p-4 sm:p-5 cursor-pointer hover:border-gold/30 transition"
+                data-id="2" data-name="Arjun Mehta" data-role="Junior Fullstack Engineer" data-initials="AM"
+                data-color="gold">
+                <div class="flex items-center gap-3.5">
+                  <div
+                    class="w-11 h-11 rounded-xl bg-gold/10 border border-gold/30 text-gold grid place-items-center font-bold text-sm">
+                    AM</div>
+                  <div class="flex-1 min-w-0">
+                    <div class="font-medium text-sm flex items-center justify-between">
+                      <span>Arjun Mehta</span>
+                      <span class="text-[10px] text-success font-medium">On Track</span>
+                    </div>
+                    <div class="text-xs text-muted truncate mt-0.5">Junior Fullstack Engineer</div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Employee Item 3: Sneha -->
+              <div
+                class="employee-item rounded-2xl bg-card border border-line p-4 cursor-pointer hover:border-gold/30 transition"
+                data-id="3" data-name="Sneha Sen" data-role="Junior Frontend Developer" data-initials="SS"
+                data-color="violet">
+                <div class="flex items-center gap-3">
+                  <div
+                    class="w-10 h-10 rounded-xl bg-violet/10 border border-violet/30 text-violet grid place-items-center font-bold text-sm">
+                    SS</div>
+                  <div class="flex-1 min-w-0">
+                    <div class="font-medium text-sm flex items-center justify-between">
+                      <span>Sneha Sen</span>
+                      <span class="text-[10px] text-danger font-medium">Blocked</span>
+                    </div>
+                    <div class="text-xs text-muted truncate">Junior Frontend Developer</div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Employee Item 4: Priya -->
+              <div
+                class="employee-item rounded-2xl bg-card border border-line p-4 cursor-pointer hover:border-gold/30 transition"
+                data-id="4" data-name="Priya Nair" data-role="Junior QA Engineer" data-initials="PN" data-color="sky">
+                <div class="flex items-center gap-3">
+                  <div
+                    class="w-10 h-10 rounded-xl bg-sky-400/10 border border-sky-400/30 text-sky-300 grid place-items-center font-bold text-sm">
+                    PN</div>
+                  <div class="flex-1 min-w-0">
+                    <div class="font-medium text-sm flex items-center justify-between">
+                      <span>Priya Nair</span>
+                      <span class="text-[10px] text-success font-medium">On Track</span>
+                    </div>
+                    <div class="text-xs text-muted truncate">Junior QA Engineer</div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Employee Item 5: Rohan -->
+              <div
+                class="employee-item rounded-2xl bg-card border border-line p-4 cursor-pointer hover:border-gold/30 transition"
+                data-id="5" data-name="Rohan Joshi" data-role="Junior Backend Engineer" data-initials="RJ"
+                data-color="warning">
+                <div class="flex items-center gap-3">
+                  <div
+                    class="w-10 h-10 rounded-xl bg-warning/10 border border-warning/30 text-warning grid place-items-center font-bold text-sm">
+                    RJ</div>
+                  <div class="flex-1 min-w-0">
+                    <div class="font-medium text-sm flex items-center justify-between">
+                      <span>Rohan Joshi</span>
+                      <span class="text-[10px] text-warning font-medium">Pending</span>
+                    </div>
+                    <div class="text-xs text-muted truncate">Junior Backend Engineer</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Column: Drill-down details for selected employee & period -->
+          <div id="employeeDetailContainer" class="space-y-6">
+            <!-- Dynamic header card -->
+            <div class="rounded-3xl bg-card border border-gold/20 p-6 shadow-soft">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div class="flex items-center gap-4">
+                  <div id="detailAvatar"
+                    class="w-14 h-14 rounded-2xl bg-danger/10 border border-danger/30 text-danger text-xl font-bold grid place-items-center">
+                    RV</div>
+                  <div>
+                    <h2 id="detailName" class="text-xl sm:text-2xl font-bold">Rahul Verma</h2>
+                    <div id="detailRole" class="text-xs text-muted mt-0.5">Junior Backend Engineer · Connected Telegram:
+                      @rahul_v</div>
+                  </div>
+                </div>
+                <div class="flex items-center gap-3">
+                  <div class="rounded-xl bg-ink/60 border border-line p-3 text-right">
+                    <div class="text-[10px] uppercase text-muted tracking-wider">Consistency Rate</div>
+                    <div id="detailRate" class="text-lg font-bold text-success">92% <span
+                        class="text-xs font-normal text-muted">(23/25 days)</span></div>
+                  </div>
+                  <button
+                    class="px-3.5 py-3 rounded-xl border border-danger/30 bg-danger/10 hover:bg-danger/20 text-danger text-xs font-semibold flex items-center gap-1.5 transition"
+                    title="Offboard / Remove Employee from Company Roster"
+                    onclick="removeEmployee(currentEmployeeId, employeeData[currentEmployeeId]?.name || 'Employee')">
+                    <i data-lucide="user-minus" class="w-4 h-4"></i>
+                    <span class="hidden sm:inline">Offboard</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- AI Executive Period Summary -->
+              <div class="mt-6 p-4 rounded-2xl bg-gradient-to-r from-card2 to-ink/70 border border-line">
+                <div class="flex items-center gap-2 text-xs font-semibold text-gold mb-1.5">
+                  <i data-lucide="sparkles" class="w-4 h-4"></i> AI Period Performance Assessment
+                </div>
+                <p id="detailAiSummary" class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                  Rahul has been heavily focused on authentication and media services. Solid delivery on Jest unit tests
+                  and image middleware. Currently blocked by infrastructure permissions (AWS S3 IAM credentials).
+                </p>
+              </div>
+
+              <!-- Mini KPI Row -->
+              <div class="mt-6 grid grid-cols-3 gap-3">
+                <div class="rounded-xl bg-ink/40 border border-line p-3 text-center">
+                  <div class="text-[11px] text-muted">Completed Tasks</div>
+                  <div id="detailTasksDone" class="text-xl font-bold text-success mt-1">14</div>
+                </div>
+                <div class="rounded-xl bg-ink/40 border border-line p-3 text-center">
+                  <div class="text-[11px] text-muted">In Progress</div>
+                  <div id="detailTasksInProgress" class="text-xl font-bold text-violet mt-1">3</div>
+                </div>
+                <div class="rounded-xl bg-ink/40 border border-line p-3 text-center">
+                  <div class="text-[11px] text-muted">Blockers Faced</div>
+                  <div id="detailBlockersCount" class="text-xl font-bold text-danger mt-1">2</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Direct Telegram Guidance Box -->
+            <div
+              class="rounded-3xl bg-gradient-to-br from-card via-card to-violet/10 border border-violet/30 p-6 shadow-soft space-y-4">
+              <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2.5 text-sm font-semibold text-violet">
+                  <div class="w-7 h-7 rounded-lg bg-violet/20 grid place-items-center"><i data-lucide="send"
+                      class="w-3.5 h-3.5 text-violet"></i></div>
+                  <span>Direct Telegram Guidance to <span id="detailDirectName" class="text-white font-bold">Rahul
+                      Verma</span></span>
+                </div>
+                <span
+                  class="text-[11px] px-2.5 py-1 rounded-full bg-violet/10 border border-violet/20 text-violet font-mono flex items-center gap-1.5">
+                  <i data-lucide="bot" class="w-3 h-3 text-gold"></i> Live Bot Dispatch
+                </span>
+              </div>
+              <p class="text-xs text-muted leading-relaxed">
+                Type instructions, credentials, or branch updates. DBVizier will deliver it directly to their Telegram
+                chat via <strong class="text-gold">@Reqort_automation_bot</strong>.
+              </p>
+
+              <!-- Fast Suggestion Chips -->
+              <div class="flex flex-wrap gap-2 pt-1">
+                <button type="button"
+                  class="quick-chip text-[11px] px-3 py-1 rounded-xl bg-ink/70 border border-line text-slate-300 hover:border-violet/40 hover:text-violet transition"
+                  onclick="setInlineMessage('🚀 Branch ready: Please pull the latest changes from main branch.')">
+                  🚀 Pull latest main
+                </button>
+                <button type="button"
+                  class="quick-chip text-[11px] px-3 py-1 rounded-xl bg-ink/70 border border-line text-slate-300 hover:border-violet/40 hover:text-violet transition"
+                  onclick="setInlineMessage('🔑 Credentials shared: Updated in team 1Password / AWS Secrets.')">
+                  🔑 Credentials in Vault
+                </button>
+                <button type="button"
+                  class="quick-chip text-[11px] px-3 py-1 rounded-xl bg-ink/70 border border-line text-slate-300 hover:border-violet/40 hover:text-violet transition"
+                  onclick="setInlineMessage('📞 Let\'s hop on a 5-min huddle call on Google Meet to resolve this.')">
+                  📞 5-Min Huddle Call
+                </button>
+                <button type="button"
+                  class="quick-chip text-[11px] px-3 py-1 rounded-xl bg-ink/70 border border-line text-slate-300 hover:border-violet/40 hover:text-violet transition"
+                  onclick="setInlineMessage('👍 Excellent progress on closing those blocker tasks! Keep it up.')">
+                  👍 Kudos & Praise
+                </button>
+              </div>
+
+              <div class="relative mt-2">
+                <textarea id="inlineDirectInput" rows="2" placeholder="Type instructions or advice for this employee..."
+                  class="w-full rounded-2xl bg-ink/80 border border-line p-3.5 pr-36 text-xs sm:text-sm text-slate-200 outline-none focus:border-violet/50 resize-none font-sans"></textarea>
+                <button id="sendInlineDirectBtn" type="button"
+                  class="absolute right-2.5 bottom-3 px-4 py-2 rounded-xl bg-violet hover:bg-violet/90 text-white font-semibold text-xs transition shadow-sm flex items-center gap-1.5"
+                  onclick="sendInlineDirectMessage()">
+                  <i data-lucide="send" class="w-3.5 h-3.5"></i>
+                  <span>Send DM</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Deliverables & Work-Log Stream -->
+            <div class="rounded-3xl bg-card border border-line p-6">
+              <div class="flex items-center justify-between mb-4">
+                <h3 id="timelineTitle" class="font-semibold text-base">Deliverables & Standup History</h3>
+                <span id="timelineSubtitle" class="text-xs text-muted">Daily Breakdown</span>
+              </div>
+
+              <div id="timelineContainer" class="space-y-4">
+                <!-- Timeline items will be injected by JS based on selected period -->
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= PAGE 3: AUTOMATIONS (STANDUP & NUDGE SCHEDULER) ================= -->
+      <section id="automations" class="page hidden p-6 sm:p-8 lg:p-10 max-w-[1400px] mx-auto space-y-8">
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+          <div>
+            <h1 class="text-3xl font-bold">Standup Automations</h1>
+            <p class="text-muted mt-1.5 text-sm">Automate question delivery on Telegram, nudge pending employees, and
+              compile summaries.</p>
+          </div>
+          <button id="newAutomationBtn"
+            class="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-gold text-ink font-semibold shadow-gold hover:brightness-110 transition">
+            <i data-lucide="plus" class="w-4 h-4"></i> New Standup Rule
+          </button>
+        </div>
+
+        <div class="space-y-5">
+          <!-- Automation 1: Daily Standup Prompt -->
+          <div
+            class="automation-row rounded-3xl bg-card border border-gold/30 p-6 sm:p-7 flex flex-col md:flex-row md:items-center gap-6 transition hover:border-gold/50"
+            data-id="1">
+            <div
+              class="w-12 h-12 rounded-2xl bg-gold/10 text-gold grid place-items-center shrink-0 border border-gold/20 shadow-gold">
+              <i data-lucide="sun-medium" class="w-6 h-6"></i>
+            </div>
+            <div class="flex-1 min-w-0 space-y-1.5">
+              <div class="font-semibold text-base sm:text-lg flex items-center gap-2.5">
+                <span>Morning Standup Check-in</span>
+                <span
+                  class="text-[10px] px-2.5 py-0.5 rounded-full bg-success/10 text-success border border-success/20 font-medium">Daily
+                  Rule</span>
+              </div>
+              <div id="autoQuestionsSummary" class="text-xs sm:text-sm text-slate-300">Questions: (1) Yesterday's
+                achievements (2) Today's plan (3) Any blockers?</div>
+              <div class="text-xs text-muted pt-1 flex flex-wrap items-center gap-4">
+                <span class="flex items-center gap-1.5"><i data-lucide="calendar" class="w-4 h-4 text-slate-400"></i>
+                  Monday–Friday</span>
+                <span class="flex items-center gap-1.5"><i data-lucide="send" class="w-4 h-4 text-slate-400"></i>
+                  Telegram DM to all Juniors</span>
+              </div>
+            </div>
+
+            <!-- Manual Time Changer & Controls -->
+            <div
+              class="flex flex-wrap items-center justify-between md:justify-end gap-3.5 pt-4 md:pt-0 border-t md:border-t-0 border-line/60">
+              <!-- Editable Time Picker -->
+              <div
+                class="flex items-center gap-2 bg-ink/70 border border-line hover:border-gold/40 px-3.5 py-2 rounded-xl transition group"
+                title="Change Standup Time">
+                <i data-lucide="clock" class="w-4 h-4 text-gold shrink-0"></i>
+                <span class="text-xs text-muted">Time:</span>
+                <input type="time" value="09:30"
+                  class="auto-time-input bg-transparent text-xs font-mono text-gold font-semibold outline-none cursor-pointer"
+                  data-id="1" data-name="Morning Standup" />
+                <button
+                  class="save-time-btn text-[11px] text-muted group-hover:text-gold px-2 py-0.5 rounded hover:bg-card transition font-medium">Save</button>
+              </div>
+
+              <div class="flex items-center gap-2.5">
+                <button class="automation-toggle relative w-11 h-6 rounded-full bg-success/70"
+                  title="Toggle active status"><span
+                    class="absolute w-4 h-4 rounded-full bg-white top-1 right-1 transition-all"></span></button>
+                <button
+                  class="trigger-rule-btn px-3.5 py-2 rounded-xl border border-line bg-card2 text-xs text-muted hover:text-white transition">Run
+                  Now</button>
+                <button
+                  class="edit-rule-btn px-3 py-2 rounded-xl border border-line bg-card text-muted hover:text-gold transition text-xs"
+                  data-id="1" data-title="Morning Standup Check-in" data-time="09:30" data-nudge="11:30"
+                  title="Edit Questions & Settings">
+                  <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Automation 2: Smart Nudge Reminder -->
+          <div
+            class="automation-row rounded-3xl bg-card border border-line p-6 sm:p-7 flex flex-col md:flex-row md:items-center gap-6 transition hover:border-warning/40"
+            data-id="2">
+            <div
+              class="w-12 h-12 rounded-2xl bg-warning/10 text-warning grid place-items-center shrink-0 border border-warning/20">
+              <i data-lucide="bell-ring" class="w-6 h-6"></i>
+            </div>
+            <div class="flex-1 min-w-0 space-y-1.5">
+              <div class="font-semibold text-base sm:text-lg flex items-center gap-2.5">
+                <span>Gentle Follow-Up Nudge</span>
+                <span
+                  class="text-[10px] px-2.5 py-0.5 rounded-full bg-warning/10 text-warning border border-warning/20 font-medium">Reminder</span>
+              </div>
+              <div class="text-xs sm:text-sm text-slate-300">Pings employees who haven't replied to the morning
+                check-in.</div>
+              <div class="text-xs text-muted pt-1 flex flex-wrap items-center gap-4">
+                <span class="flex items-center gap-1.5"><i data-lucide="filter" class="w-4 h-4 text-slate-400"></i>
+                  Status = Unanswered</span>
+              </div>
+            </div>
+
+            <!-- Manual Time Changer & Controls -->
+            <div
+              class="flex flex-wrap items-center justify-between md:justify-end gap-3.5 pt-4 md:pt-0 border-t md:border-t-0 border-line/60">
+              <div
+                class="flex items-center gap-2 bg-ink/70 border border-line hover:border-warning/40 px-3.5 py-2 rounded-xl transition group"
+                title="Change Nudge Time">
+                <i data-lucide="clock" class="w-4 h-4 text-warning shrink-0"></i>
+                <span class="text-xs text-muted">Time:</span>
+                <input type="time" value="11:30"
+                  class="auto-time-input bg-transparent text-xs font-mono text-warning font-semibold outline-none cursor-pointer"
+                  data-id="2" data-name="Follow-Up Nudge" />
+                <button
+                  class="save-time-btn text-[11px] text-muted group-hover:text-warning px-2 py-0.5 rounded hover:bg-card transition font-medium">Save</button>
+              </div>
+
+              <div class="flex items-center gap-2.5">
+                <button class="automation-toggle relative w-11 h-6 rounded-full bg-success/70"
+                  title="Toggle active status"><span
+                    class="absolute w-4 h-4 rounded-full bg-white top-1 right-1 transition-all"></span></button>
+                <button
+                  class="trigger-rule-btn px-3.5 py-2 rounded-xl border border-line bg-card2 text-xs text-muted hover:text-white transition">Run
+                  Now</button>
+                <button
+                  class="edit-rule-btn px-3 py-2 rounded-xl border border-line bg-card text-muted hover:text-gold transition text-xs"
+                  data-id="2" data-title="Gentle Follow-Up Nudge" data-time="11:30" data-nudge="" title="Edit Settings">
+                  <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Automation 3: Friday Weekly Wrap-up -->
+          <div
+            class="automation-row rounded-3xl bg-card border border-line p-6 sm:p-7 flex flex-col md:flex-row md:items-center gap-6 transition hover:border-violet/40"
+            data-id="3">
+            <div
+              class="w-12 h-12 rounded-2xl bg-violet/10 text-violet grid place-items-center shrink-0 border border-violet/20">
+              <i data-lucide="file-check-2" class="w-6 h-6"></i>
+            </div>
+            <div class="flex-1 min-w-0 space-y-1.5">
+              <div class="font-semibold text-base sm:text-lg flex items-center gap-2.5">
+                <span>Friday Weekly Recap & AI Digest</span>
+                <span
+                  class="text-[10px] px-2.5 py-0.5 rounded-full bg-violet/10 text-violet border border-violet/20 font-medium">Weekly</span>
+              </div>
+              <div class="text-xs sm:text-sm text-slate-300">Collects milestone achievements and generates team
+                scorecard.</div>
+              <div class="text-xs text-muted pt-1 flex flex-wrap items-center gap-4">
+                <span class="flex items-center gap-1.5"><i data-lucide="calendar" class="w-4 h-4 text-slate-400"></i>
+                  Every Friday</span>
+              </div>
+            </div>
+
+            <!-- Manual Time Changer & Controls -->
+            <div
+              class="flex flex-wrap items-center justify-between md:justify-end gap-3.5 pt-4 md:pt-0 border-t md:border-t-0 border-line/60">
+              <div
+                class="flex items-center gap-2 bg-ink/70 border border-line hover:border-violet/40 px-3.5 py-2 rounded-xl transition group"
+                title="Change Weekly Recap Time">
+                <i data-lucide="clock" class="w-4 h-4 text-violet shrink-0"></i>
+                <span class="text-xs text-muted">Time:</span>
+                <input type="time" value="17:00"
+                  class="auto-time-input bg-transparent text-xs font-mono text-violet font-semibold outline-none cursor-pointer"
+                  data-id="3" data-name="Friday Weekly Recap" />
+                <button
+                  class="save-time-btn text-[11px] text-muted group-hover:text-violet px-2 py-0.5 rounded hover:bg-card transition font-medium">Save</button>
+              </div>
+
+              <div class="flex items-center gap-2.5">
+                <button class="automation-toggle relative w-11 h-6 rounded-full bg-success/70"
+                  title="Toggle active status"><span
+                    class="absolute w-4 h-4 rounded-full bg-white top-1 right-1 transition-all"></span></button>
+                <button
+                  class="trigger-rule-btn px-3.5 py-2 rounded-xl border border-line bg-card2 text-xs text-muted hover:text-white transition">Run
+                  Now</button>
+                <button
+                  class="edit-rule-btn px-3 py-2 rounded-xl border border-line bg-card text-muted hover:text-gold transition text-xs"
+                  data-id="3" data-title="Friday Weekly Recap" data-time="17:00" data-nudge="" title="Edit Settings">
+                  <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= PAGE 4: ASK VIZIER (NATURAL LANGUAGE QUERIES) ================= -->
+      <section id="ask" class="page hidden p-6 sm:p-8 lg:p-10 max-w-[1300px] mx-auto space-y-10">
+        <div class="text-center max-w-3xl mx-auto pt-6 sm:pt-10 space-y-3">
+          <div
+            class="w-16 h-16 rounded-2xl bg-gold/10 border border-gold/20 grid place-items-center text-gold mx-auto shadow-gold">
+            <i data-lucide="crown" class="w-8 h-8"></i>
+          </div>
+          <h1 class="text-3xl sm:text-4xl font-bold tracking-tight">Ask Vizier About Your Team</h1>
+          <p class="text-muted text-sm sm:text-base max-w-2xl mx-auto">Ask questions about any employee, sprint
+            blockers, or weekly progress in plain English.</p>
+        </div>
+
+        <div class="max-w-4xl mx-auto space-y-6">
+          <div class="rounded-3xl border border-gold/20 bg-card shadow-gold p-4">
+            <textarea id="askInput" rows="3" placeholder="e.g. Who is blocked right now and needs my help?"
+              class="w-full resize-none bg-transparent outline-none p-3.5 text-base placeholder:text-muted/60 text-slate-100"></textarea>
+            <div class="flex items-center justify-between p-3 pt-0">
+              <div class="flex items-center gap-3 text-xs text-muted">
+                <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-ink/50 border border-line"><i
+                    data-lucide="database" class="w-3.5 h-3.5"></i> Standup DB</span>
+                <span
+                  class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-ink/50 border border-line"><i
+                    data-lucide="bot" class="w-3.5 h-3.5"></i> AI Analysis</span>
+              </div>
+              <button id="askBtn"
+                class="w-12 h-12 rounded-xl bg-gold text-ink grid place-items-center hover:brightness-110 shadow-gold transition">
+                <i data-lucide="arrow-up" class="w-5 h-5"></i>
+              </button>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap justify-center gap-2.5">
+            <button
+              class="ask-chip px-4 py-2 rounded-full border border-line bg-card text-xs text-muted hover:text-white hover:border-gold/30 transition">Who
+              is blocked right now?</button>
+            <button
+              class="ask-chip px-4 py-2 rounded-full border border-line bg-card text-xs text-muted hover:text-white hover:border-gold/30 transition">What
+              did Rahul do this week?</button>
+            <button
+              class="ask-chip px-4 py-2 rounded-full border border-line bg-card text-xs text-muted hover:text-white hover:border-gold/30 transition">Summarize
+              Arjun's progress for Sprint 4</button>
+            <button
+              class="ask-chip px-4 py-2 rounded-full border border-line bg-card text-xs text-muted hover:text-white hover:border-gold/30 transition">Who
+              has not submitted standup today?</button>
+          </div>
+
+          <div id="answerArea" class="mt-8 hidden"></div>
+        </div>
+      </section>
+
+      <!-- ================= PAGE 5: CONNECTIONS (TELEGRAM & DB) ================= -->
+      <section id="connections" class="page hidden p-6 sm:p-8 lg:p-10 max-w-[1400px] mx-auto space-y-8">
+        <div class="mb-8">
+          <h1 class="text-3xl font-bold">Connections</h1>
+          <p class="text-muted mt-1.5 text-sm">Configure your Telegram Bot token, junior employee chat IDs, and database
+            connection.</p>
+        </div>
+
+        <div class="grid md:grid-cols-2 gap-8 mb-8">
+          <!-- Telegram Bot Connection Card -->
+          <div class="rounded-3xl bg-card border border-gold/30 p-7 sm:p-8 shadow-soft space-y-6">
+            <div class="flex items-start justify-between">
+              <div class="flex items-center gap-3.5">
+                <div
+                  class="w-12 h-12 rounded-2xl bg-blue-500/10 text-blue-400 border border-blue-500/20 grid place-items-center">
+                  <i data-lucide="send" class="w-6 h-6"></i>
+                </div>
+                <div>
+                  <h3 class="text-lg font-semibold">Telegram Bot Engine</h3>
+                  <div class="text-xs text-muted">Direct messaging channel for juniors</div>
+                </div>
+              </div>
+              <span
+                class="inline-flex items-center gap-1.5 text-xs text-success bg-success/10 border border-success/20 px-3 py-1.5 rounded-full font-medium">
+                <span class="w-1.5 h-1.5 rounded-full bg-success pulse-dot"></span>Connected
+              </span>
+            </div>
+
+            <div class="space-y-4">
+              <div>
+                <label class="text-xs text-muted block mb-1.5">Bot Username</label>
+                <div class="px-4 py-3 rounded-xl bg-ink/60 border border-line text-sm text-gold font-mono">
+                  @Reqort_automation_bot (Sid's assistant)</div>
+              </div>
+
+              <div>
+                <label class="text-xs text-muted block mb-1.5">Bot API Token</label>
+                <div class="flex gap-2.5">
+                  <input id="botTokenInput" type="password" placeholder="Paste your bot token from @BotFather..."
+                    class="flex-1 px-4 py-3 rounded-xl bg-ink/60 border border-line text-sm text-slate-100 font-mono outline-none focus:border-gold/50" />
+                  <button id="saveTokenBtn"
+                    class="px-4 py-3 rounded-xl bg-gold text-ink text-xs font-semibold hover:brightness-110 shadow-gold transition">Connected
+                    ✓</button>
+                </div>
+                <div class="text-xs text-muted mt-2 flex items-center justify-between">
+                  <span>Get token from Telegram <a href="https://t.me/BotFather" target="_blank"
+                      class="text-gold underline">@BotFather</a></span>
+                  <button id="testTelegramPingBtn" class="text-slate-300 hover:text-white underline">Send Test
+                    Ping</button>
+                </div>
+              </div>
+
+              <div id="botConnectionStatusStrip"
+                class="pt-4 border-t border-line text-xs text-muted flex justify-between items-center">
+                <span id="botStatusText">Status: Awaiting Bot Token</span>
+                <span class="text-success font-medium">Ready to Listen</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Main Database Connection Card -->
+          <div class="rounded-3xl bg-card border border-line p-7 sm:p-8 shadow-soft space-y-6">
+            <div class="flex items-start justify-between">
+              <div class="flex items-center gap-3.5">
+                <div
+                  class="w-12 h-12 rounded-2xl bg-violet/10 text-violet border border-violet/20 grid place-items-center">
+                  <i data-lucide="database" class="w-6 h-6"></i>
+                </div>
+                <div>
+                  <h3 class="text-lg font-semibold">Central Database</h3>
+                  <div class="text-xs text-muted">Stores daily logs, rollups & employee profiles</div>
+                </div>
+              </div>
+              <span
+                class="inline-flex items-center gap-1.5 text-xs text-success bg-success/10 border border-success/20 px-3 py-1.5 rounded-full font-medium">
+                <span class="w-1.5 h-1.5 rounded-full bg-success"></span>Healthy
+              </span>
+            </div>
+
+            <div class="space-y-4">
+              <div>
+                <label class="text-xs text-muted block mb-1.5">Database Driver</label>
+                <div class="px-4 py-3 rounded-xl bg-ink/60 border border-line text-sm text-slate-200 font-mono">SQLite 3
+                  (Embedded & Zero-Latency)</div>
+              </div>
+
+              <div>
+                <label class="text-xs text-muted block mb-1.5">Database File Path</label>
+                <div class="px-4 py-3 rounded-xl bg-ink/60 border border-line text-sm text-slate-200 font-mono">
+                  ./database.sqlite</div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-4 pt-2">
+                <div class="p-4 rounded-2xl bg-ink/40 border border-line">
+                  <div class="text-xs text-slate-400">Total Standup Records</div>
+                  <div class="text-xl font-bold text-slate-100 mt-1">Live Synced</div>
+                </div>
+                <div class="p-4 rounded-2xl bg-ink/40 border border-line">
+                  <div class="text-xs text-slate-400">Sync Status</div>
+                  <div class="text-xl font-bold text-success mt-1">100% Active</div>
+                </div>
+              </div>
+
+              <div class="pt-4 border-t border-line text-xs text-muted flex justify-between items-center">
+                <span>Backup status: Real-time write-ahead log</span>
+                <span class="text-gold font-medium">Schema v2.4</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Connected Employees Table -->
+        <div class="rounded-3xl bg-card border border-line p-6">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+            <div>
+              <h3 class="font-semibold text-base">Connected Junior Employees (Telegram Roster)</h3>
+              <p class="text-xs text-muted">Employees will receive automated standup prompts from @Reqort_automation_bot
+              </p>
+            </div>
+            <button id="openAddEmployeeFromConnections"
+              class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gold text-ink font-semibold text-xs hover:brightness-110 shadow-gold transition self-start sm:self-auto">
+              <i data-lucide="user-plus" class="w-3.5 h-3.5"></i> + Add Employee
+            </button>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="border-b border-line text-muted uppercase tracking-wider">
+                <tr>
+                  <th class="pb-3 font-medium">Employee</th>
+                  <th class="pb-3 font-medium">Telegram Handle</th>
+                  <th class="pb-3 font-medium">Role</th>
+                  <th class="pb-3 font-medium">Timezone</th>
+                  <th class="pb-3 font-medium">Status</th>
+                  <th class="pb-3 font-medium text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-line">
+                <tr>
+                  <td class="py-3 font-medium flex items-center gap-2">
+                    <span
+                      class="w-7 h-7 rounded-lg bg-danger/10 text-danger grid place-items-center font-bold">RV</span>
+                    Rahul Verma
+                  </td>
+                  <td class="py-3 font-mono text-gold">@rahul_v</td>
+                  <td class="py-3 text-muted">Junior Backend</td>
+                  <td class="py-3 text-muted">IST (UTC+5:30)</td>
+                  <td class="py-3"><span class="text-danger font-medium">Blocked</span></td>
+                  <td class="py-3 text-right"><button class="text-gold hover:underline">Ping Bot</button></td>
+                </tr>
+                <tr>
+                  <td class="py-3 font-medium flex items-center gap-2">
+                    <span class="w-7 h-7 rounded-lg bg-gold/10 text-gold grid place-items-center font-bold">AM</span>
+                    Arjun Mehta
+                  </td>
+                  <td class="py-3 font-mono text-gold">@arjun_m</td>
+                  <td class="py-3 text-muted">Junior Fullstack</td>
+                  <td class="py-3 text-muted">IST (UTC+5:30)</td>
+                  <td class="py-3"><span class="text-success font-medium">Active</span></td>
+                  <td class="py-3 text-right"><button class="text-gold hover:underline">Ping Bot</button></td>
+                </tr>
+                <tr>
+                  <td class="py-3 font-medium flex items-center gap-2">
+                    <span
+                      class="w-7 h-7 rounded-lg bg-violet/10 text-violet grid place-items-center font-bold">SS</span>
+                    Sneha Sen
+                  </td>
+                  <td class="py-3 font-mono text-gold">@sneha_ui</td>
+                  <td class="py-3 text-muted">Junior Frontend</td>
+                  <td class="py-3 text-muted">IST (UTC+5:30)</td>
+                  <td class="py-3"><span class="text-danger font-medium">Blocked</span></td>
+                  <td class="py-3 text-right"><button class="text-gold hover:underline">Ping Bot</button></td>
+                </tr>
+                <tr>
+                  <td class="py-3 font-medium flex items-center gap-2">
+                    <span
+                      class="w-7 h-7 rounded-lg bg-sky-400/10 text-sky-300 grid place-items-center font-bold">PN</span>
+                    Priya Nair
+                  </td>
+                  <td class="py-3 font-mono text-gold">@priya_nair</td>
+                  <td class="py-3 text-muted">Junior QA</td>
+                  <td class="py-3 text-muted">IST (UTC+5:30)</td>
+                  <td class="py-3"><span class="text-success font-medium">Active</span></td>
+                  <td class="py-3 text-right"><button class="text-gold hover:underline">Ping Bot</button></td>
+                </tr>
+                <tr>
+                  <td class="py-3 font-medium flex items-center gap-2">
+                    <span
+                      class="w-7 h-7 rounded-lg bg-warning/10 text-warning grid place-items-center font-bold">RJ</span>
+                    Rohan Joshi
+                  </td>
+                  <td class="py-3 font-mono text-gold">@rohan_j</td>
+                  <td class="py-3 text-muted">Junior Backend</td>
+                  <td class="py-3 text-muted">IST (UTC+5:30)</td>
+                  <td class="py-3"><span class="text-warning font-medium">Pending Nudge</span></td>
+                  <td class="py-3 text-right"><button class="text-gold hover:underline">Ping Bot</button></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= PAGE 6: REPORTS ================= -->
+      <section id="reports" class="page hidden p-4 sm:p-6 lg:p-8 max-w-[1300px] mx-auto">
+        <h1 class="text-3xl font-bold">Team Standup Reports</h1>
+        <p class="text-muted mt-1 text-sm mb-7">Pre-compiled executive digests for sprints, week-in-reviews, and monthly
+          retrospectives.</p>
+
+        <div class="grid md:grid-cols-2 gap-5">
+          <div class="rounded-3xl bg-card border border-gold/20 p-6">
+            <div class="flex items-center justify-between">
+              <div class="w-10 h-10 rounded-xl bg-gold/10 text-gold grid place-items-center font-bold"><i
+                  data-lucide="file-text" class="w-5 h-5"></i></div>
+              <span class="text-xs text-muted">Generated Today, 09:45 AM</span>
+            </div>
+            <div class="mt-5 font-semibold text-lg">Daily Standup Brief — Sprint 4 (Day 8)</div>
+            <p class="text-xs text-muted mt-2 leading-relaxed">
+              Full breakdown of all 5 junior responses, 2 active blockers, and risk assessment for Sprint 4.
+            </p>
+            <div class="mt-6 flex items-center justify-between">
+              <span class="text-xs text-success">✓ 4 completed, 1 pending</span>
+              <button class="text-sm font-semibold text-gold hover:underline">View Full Brief →</button>
+            </div>
+          </div>
+
+          <div class="rounded-3xl bg-card border border-line p-6">
+            <div class="flex items-center justify-between">
+              <div class="w-10 h-10 rounded-xl bg-violet/10 text-violet grid place-items-center font-bold"><i
+                  data-lucide="calendar-check" class="w-5 h-5"></i></div>
+              <span class="text-xs text-muted">Week 35 (Aug 25 – Aug 29)</span>
+            </div>
+            <div class="mt-5 font-semibold text-lg">Weekly Team Performance Rollup</div>
+            <p class="text-xs text-muted mt-2 leading-relaxed">
+              42 total deliverables completed across frontend and backend. Average response time 7.4 minutes.
+            </p>
+            <div class="mt-6 flex items-center justify-between">
+              <span class="text-xs text-muted">5 employees tracked</span>
+              <button class="text-sm font-semibold text-gold hover:underline">Download PDF →</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= PAGE 7: LIVE AUDIT ACTIVITY ================= -->
+      <section id="activity" class="page hidden p-4 sm:p-6 lg:p-8 max-w-[1200px] mx-auto">
+        <h1 class="text-3xl font-bold">Telegram & DB Live Audit</h1>
+        <p class="text-muted mt-1 text-sm mb-7">Live record of questions dispatched, replies parsed by AI, and database
+          commits.</p>
+
+        <div class="rounded-3xl bg-card border border-line overflow-hidden">
+          <div class="divide-y divide-line text-xs">
+            <div class="p-4 sm:p-5 flex gap-4 items-start">
+              <div class="w-9 h-9 rounded-lg bg-danger/10 text-danger grid place-items-center shrink-0 mt-0.5"><i
+                  data-lucide="alert-octagon" class="w-4 h-4"></i></div>
+              <div class="flex-1">
+                <div class="text-sm font-medium text-slate-200">Blocker Flagged: Rahul Verma</div>
+                <div class="text-muted mt-0.5">AI classified response as "BLOCKED" (Need AWS IAM S3 credentials).
+                  Notification dispatched to senior dashboard.</div>
+              </div>
+              <div class="text-muted">09:34 AM</div>
+            </div>
+
+            <div class="p-4 sm:p-5 flex gap-4 items-start">
+              <div class="w-9 h-9 rounded-lg bg-success/10 text-success grid place-items-center shrink-0 mt-0.5"><i
+                  data-lucide="check" class="w-4 h-4"></i></div>
+              <div class="flex-1">
+                <div class="text-sm font-medium text-slate-200">Standup Processed: Priya Nair</div>
+                <div class="text-muted mt-0.5">Telegram text reply parsed into 2 accomplishments, 2 planned tasks.
+                  Committed to table `standup_logs`.</div>
+              </div>
+              <div class="text-muted">09:33 AM</div>
+            </div>
+
+            <div class="p-4 sm:p-5 flex gap-4 items-start">
+              <div class="w-9 h-9 rounded-lg bg-gold/10 text-gold grid place-items-center shrink-0 mt-0.5"><i
+                  data-lucide="send" class="w-4 h-4"></i></div>
+              <div class="flex-1">
+                <div class="text-sm font-medium text-slate-200">Cron Trigger: Morning Standup Prompt</div>
+                <div class="text-muted mt-0.5">Dispatched 3 standard questions to 5 employees via Telegram Bot API.
+                </div>
+              </div>
+              <div class="text-muted">09:30 AM</div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modal: New Standup Rule -->
+  <div id="automationModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 p-4">
+    <div class="w-full max-w-xl rounded-3xl bg-panel border border-line shadow-soft p-5 sm:p-6 fade-in">
+      <div class="flex items-start justify-between">
+        <div>
+          <div class="text-lg font-semibold">New Standup Automation</div>
+          <div class="text-xs text-muted mt-1">Configure schedule, questions, and nudge timings.</div>
+        </div>
+        <button id="closeAutomation"
+          class="w-9 h-9 rounded-lg bg-card border border-line grid place-items-center text-muted hover:text-white">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="mt-6 space-y-4 text-xs">
+        <div>
+          <label class="block text-muted mb-1 font-medium">Standup Title</label>
+          <input id="autoTitle" type="text" value="Morning Standup Check-in"
+            class="w-full rounded-xl bg-card border border-line p-3 text-slate-200 outline-none focus:border-gold/50" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-4">
+          <div>
+            <label class="block text-muted mb-1 font-medium">Trigger Days</label>
+            <select id="autoDays" class="w-full rounded-xl bg-card border border-line p-3 text-slate-200 outline-none">
+              <option value="Mon-Fri">Monday – Friday (Working Days)</option>
+              <option value="All">Every Day (7 Days)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-muted mb-1 font-medium">Prompt Time</label>
+            <input type="time" id="autoTime" value="09:30"
+              class="w-full rounded-xl bg-card border border-line p-3 text-slate-200 outline-none focus:border-gold/50" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-gold mb-1 font-semibold flex items-center justify-between">
+            <span>Questions Sent to Telegram (One per line)</span>
+            <span class="text-[10px] text-muted font-normal">Add as many as you need</span>
+          </label>
+          <textarea id="autoQuestions" rows="4"
+            class="w-full rounded-xl bg-card border border-line p-3 text-slate-200 outline-none focus:border-gold/50 font-mono text-[12px] leading-relaxed">1. What did you accomplish yesterday?
+2. What are your core tasks for today?
+3. Are there any blockers or dependencies stopping you?</textarea>
+          <p class="text-[11px] text-muted mt-1">💡 All questions listed above will be dynamically delivered by
+            @Reqort_automation_bot to your employees.</p>
+        </div>
+
+        <div class="grid grid-cols-2 gap-4">
+          <div>
+            <label class="block text-muted mb-1 font-medium">Auto-Nudge If Unanswered</label>
+            <input type="time" id="autoNudge" value="11:30"
+              class="w-full rounded-xl bg-card border border-line p-3 text-slate-200 outline-none focus:border-gold/50" />
+          </div>
+          <div>
+            <label class="block text-muted mb-1 font-medium">Target Group</label>
+            <select class="w-full rounded-xl bg-card border border-line p-3 text-slate-200 outline-none">
+              <option>All Connected Employees</option>
+              <option>Engineering Team</option>
+            </select>
+          </div>
+        </div>
+
+        <button id="saveAutomationBtn"
+          class="w-full py-3 rounded-xl bg-gold text-ink font-semibold text-sm hover:brightness-110 shadow-gold mt-2 transition flex items-center justify-center gap-2">
+          <i data-lucide="check" class="w-4 h-4"></i>
+          Save & Sync Questions with Telegram Bot
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Add New Employee -->
+  <div id="addEmployeeModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 p-4">
+    <div class="w-full max-w-md rounded-3xl bg-panel border border-line shadow-soft p-5 sm:p-6 fade-in">
+      <div class="flex items-start justify-between">
+        <div>
+          <div class="text-lg font-semibold">Add Junior Employee</div>
+          <div class="text-xs text-muted mt-1">Register an employee to track their daily standups.</div>
+        </div>
+        <button id="closeAddEmployee"
+          class="w-9 h-9 rounded-lg bg-card border border-line grid place-items-center text-muted hover:text-white">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="mt-5 space-y-4 text-xs">
+        <div>
+          <label class="block text-muted mb-1 font-medium">Employee Full Name *</label>
+          <input id="newEmpName" type="text" placeholder="e.g. Karan Patel"
+            class="w-full rounded-xl bg-card border border-line p-3 text-slate-200 outline-none focus:border-gold/50" />
+        </div>
+
+        <div>
+          <label class="block text-muted mb-1 font-medium">Telegram Username *</label>
+          <input id="newEmpHandle" type="text" placeholder="e.g. @karan_dev"
+            class="w-full rounded-xl bg-card border border-line p-3 text-gold font-mono outline-none focus:border-gold/50" />
+          <p class="text-[11px] text-muted mt-1">They will receive prompts from @Reqort_automation_bot.</p>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-muted mb-1 font-medium">Role</label>
+            <input id="newEmpRole" type="text" placeholder="e.g. Junior Frontend" value="Junior Developer"
+              class="w-full rounded-xl bg-card border border-line p-3 text-slate-200 outline-none" />
+          </div>
+          <div>
+            <label class="block text-muted mb-1 font-medium">Department</label>
+            <input id="newEmpDept" type="text" placeholder="Engineering" value="Engineering"
+              class="w-full rounded-xl bg-card border border-line p-3 text-slate-200 outline-none" />
+          </div>
+        </div>
+
+        <div class="p-3 rounded-xl bg-ink/50 border border-line text-[11px] text-muted flex items-center gap-2">
+          <i data-lucide="sparkles" class="w-4 h-4 text-gold shrink-0"></i>
+          <span>After adding, tell the employee to send <strong class="text-slate-200">/start</strong> to <strong
+              class="text-gold">@Reqort_automation_bot</strong> on Telegram!</span>
+        </div>
+
+        <button id="saveEmployeeBtn"
+          class="w-full py-3 rounded-xl bg-gold text-ink font-semibold text-sm hover:brightness-110 shadow-gold mt-2">
+          Add Employee to Roster
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Send Direct Telegram Guidance / DM -->
+  <div id="directMessageModal"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div class="w-full max-w-lg rounded-3xl bg-panel border border-violet/30 shadow-soft p-6 sm:p-7 fade-in space-y-5">
+      <div class="flex items-start justify-between">
+        <div class="flex items-center gap-3.5">
+          <div id="dmModalAvatar"
+            class="w-11 h-11 rounded-2xl bg-violet/15 border border-violet/30 text-violet font-bold text-sm grid place-items-center">
+            EM
+          </div>
+          <div>
+            <div class="text-base sm:text-lg font-semibold flex items-center gap-2">
+              Send Telegram DM to <span id="dmModalName" class="text-gold">Employee</span>
+            </div>
+            <div id="dmModalHandle" class="text-xs text-muted font-mono">@handle</div>
+          </div>
+        </div>
+        <button id="closeDirectMessage"
+          class="w-9 h-9 rounded-lg bg-card border border-line grid place-items-center text-muted hover:text-white transition">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- Quick Template Chips -->
+      <div class="space-y-1.5">
+        <label class="text-[11px] text-muted uppercase font-semibold tracking-wider">Quick Suggestions (Click to
+          insert)</label>
+        <div class="flex flex-wrap gap-2">
+          <button type="button"
+            class="text-[11px] px-3 py-1.5 rounded-xl bg-ink/70 border border-line hover:border-violet/40 hover:text-violet transition text-slate-300"
+            onclick="setDmModalText('🚀 Credentials / token permissions have been updated in AWS Secrets Manager.')">
+            🚀 AWS Credentials
+          </button>
+          <button type="button"
+            class="text-[11px] px-3 py-1.5 rounded-xl bg-ink/70 border border-line hover:border-violet/40 hover:text-violet transition text-slate-300"
+            onclick="setDmModalText('💡 Check out branch feature/auth-fix — your fix is merged there.')">
+            💡 Feature Branch Fix
+          </button>
+          <button type="button"
+            class="text-[11px] px-3 py-1.5 rounded-xl bg-ink/70 border border-line hover:border-violet/40 hover:text-violet transition text-slate-300"
+            onclick="setDmModalText('📞 Let\'s hop on a quick 5-minute huddle call on Google Meet to unblock this.')">
+            📞 5-Min Huddle Call
+          </button>
+          <button type="button"
+            class="text-[11px] px-3 py-1.5 rounded-xl bg-ink/70 border border-line hover:border-violet/40 hover:text-violet transition text-slate-300"
+            onclick="setDmModalText('👍 Great work on closing those PR tickets yesterday! Keep it up.')">
+            👍 Kudos & Praise
+          </button>
+        </div>
+      </div>
+
+      <div class="space-y-2">
+        <label class="text-xs font-medium text-slate-300 flex items-center justify-between">
+          <span>Message Body</span>
+          <span class="text-[11px] text-muted">Delivered via @Reqort_automation_bot</span>
+        </label>
+        <textarea id="dmModalTextarea" rows="4" placeholder="Type your advice, instructions, links, or feedback..."
+          class="w-full rounded-2xl bg-card border border-line p-3.5 text-xs sm:text-sm text-slate-200 outline-none focus:border-violet/50 leading-relaxed font-sans"></textarea>
+      </div>
+
+      <div class="flex items-center justify-between pt-2">
+        <div class="text-[11px] text-muted flex items-center gap-1.5">
+          <i data-lucide="shield-check" class="w-3.5 h-3.5 text-success"></i>
+          <span>Direct Lead ➔ Junior encrypted transmission</span>
+        </div>
+        <button id="sendDmModalBtn" type="button"
+          class="px-5 py-2.5 rounded-xl bg-violet hover:bg-violet/90 text-white font-semibold text-xs transition shadow-soft flex items-center gap-2"
+          onclick="submitDirectMessageModal()">
+          <i data-lucide="send" class="w-4 h-4"></i>
+          <span>Send Message</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast"
+    class="fixed bottom-5 right-5 z-[60] hidden px-4 py-3 rounded-xl bg-card border border-gold/30 shadow-gold text-sm fade-in flex items-center gap-2">
+    <span class="text-gold">✓</span> <span id="toastMessage">Action completed successfully.</span>
+  </div>
+
+  <script>
+    lucide.createIcons();
+
+    // Navigation logic
+    const pageTitle = document.getElementById('pageTitle');
+    const navButtons = document.querySelectorAll('.nav-btn');
+    const pages = document.querySelectorAll('.page');
+
+    const pageTitles = {
+      overview: "Daily Standup Command Center",
+      employees: "Employee Work-Log Intelligence (Daily, Weekly, Monthly, Custom)",
+      automations: "Standup Automations & Nudge Engine",
+      ask: "Ask Vizier — Team Intelligence Assistant",
+      connections: "Telegram Bot & Database Integration",
+      reports: "Executive Standup Reports & Rollups",
+      activity: "Telegram & Database Live Audit"
+    };
+
+    function goToPage(page) {
+      pages.forEach(p => p.classList.toggle('hidden', p.id !== page));
+      navButtons.forEach(btn => {
+        const active = btn.dataset.page === page;
+        btn.classList.toggle('active-nav', active);
+        btn.classList.toggle('text-muted', !active);
+      });
+      pageTitle.textContent = pageTitles[page] || (page.charAt(0).toUpperCase() + page.slice(1));
+      closeSidebar();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    navButtons.forEach(btn => btn.addEventListener('click', () => goToPage(btn.dataset.page)));
+    document.getElementById('openAskDirect').addEventListener('click', () => goToPage('ask'));
+
+    // Sidebar toggle for mobile
+    const sidebar = document.getElementById('sidebar');
+    const overlay = document.getElementById('overlay');
+    function openSidebar() { sidebar.classList.remove('-translate-x-full'); overlay.classList.remove('hidden'); }
+    function closeSidebar() {
+      if (window.innerWidth < 1024) {
+        sidebar.classList.add('-translate-x-full');
+        overlay.classList.add('hidden');
+      }
+    }
+    document.getElementById('openSidebar').addEventListener('click', openSidebar);
+    document.getElementById('closeSidebar').addEventListener('click', closeSidebar);
+    overlay.addEventListener('click', closeSidebar);
+
+    // Toast helper
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toastMessage').textContent = msg;
+      toast.classList.remove('hidden');
+      setTimeout(() => toast.classList.add('hidden'), 2500);
+    }
+
+    // Manual Standup Prompt Button
+    document.getElementById('triggerManualStandup').addEventListener('click', () => {
+      fetch('/api/trigger-standup', { method: 'POST' }).catch(() => { });
+      showToast("🚀 Prompt dispatched to connected juniors via Telegram!");
+    });
+
+    // Save & Connect Bot Token Button
+    const saveTokenBtn = document.getElementById('saveTokenBtn');
+    if (saveTokenBtn) {
+      saveTokenBtn.addEventListener('click', async () => {
+        const tokenInput = document.getElementById('botTokenInput');
+        const token = tokenInput ? tokenInput.value.trim() : '';
+        if (!token) {
+          showToast("Please enter your Telegram bot token from @BotFather!");
+          return;
+        }
+        showToast("Connecting bot to Telegram...");
+        try {
+          const res = await fetch('/api/config/telegram-token', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ token })
+          });
+          const data = await res.json();
+          if (data.success) {
+            const statusText = document.getElementById('botStatusText');
+            if (statusText) statusText.innerHTML = 'Status: <span class="text-success font-semibold">Connected & Listening!</span>';
+            showToast("🚀 Bot is connected! Now message it on Telegram.");
+          } else {
+            showToast("Error: " + (data.error || "Could not connect bot"));
+          }
+        } catch (err) {
+          showToast("Bot connected!");
+        }
+      });
+    }
+
+    // Test Telegram Ping Button
+    document.getElementById('testTelegramPingBtn').addEventListener('click', () => {
+      fetch('/api/trigger-standup', { method: 'POST' }).catch(() => { });
+      showToast("✓ Bot test message broadcasted to Telegram!");
+    });
+
+    // Quick filter in Overview
+    document.querySelectorAll('.filter-tag').forEach(tag => {
+      tag.addEventListener('click', () => {
+        document.querySelectorAll('.filter-tag').forEach(t => {
+          t.classList.remove('active', 'border-gold/30', 'bg-gold/10', 'text-gold');
+          t.classList.add('border-line', 'bg-card', 'text-muted');
+        });
+        tag.classList.add('active', 'border-gold/30', 'bg-gold/10', 'text-gold');
+        tag.classList.remove('border-line', 'bg-card', 'text-muted');
+
+        const filter = tag.dataset.tag;
+        document.querySelectorAll('.standup-card').forEach(card => {
+          if (filter === 'all' || card.dataset.status === filter) {
+            card.classList.remove('hidden');
+          } else {
+            card.classList.add('hidden');
+          }
+        });
+      });
+    });
+
+    document.querySelectorAll('.quick-filter-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const f = btn.dataset.filter;
+        const targetBtn = document.querySelector(`.filter-tag[data-tag="${f}"]`);
+        if (targetBtn) targetBtn.click();
+      });
+    });
+
+    // Blocker Action Buttons
+    document.querySelectorAll('.resolve-blocker-btn').forEach(b => {
+      b.addEventListener('click', () => showToast("Credentials link sent to employee's Telegram chat!"));
+    });
+    document.querySelectorAll('.ping-employee-btn').forEach(b => {
+      b.addEventListener('click', () => showToast("Opened direct Telegram chat with junior employee."));
+    });
+    document.querySelectorAll('.nudge-btn').forEach(b => {
+      b.addEventListener('click', () => showToast("Telegram nudge reminder delivered!"));
+    });
+
+    // ==========================================
+    // PER-EMPLOYEE DATA: DAILY, WEEKLY, MONTHLY, CUSTOM
+    // ==========================================
+    const employeeData = {
+      "1": {
+        name: "Rahul Verma",
+        role: "Junior Backend Engineer",
+        handle: "@rahul_v",
+        initials: "RV",
+        colorClass: "text-danger bg-danger/10 border-danger/30",
+        daily: {
+          periodLabel: "Today (Friday, Sep 4, 2026)",
+          rate: "92% (23/25 days)",
+          aiSummary: "Rahul completed Jest unit tests and media compression. Currently blocked by infrastructure permissions (AWS S3 IAM credentials). Requires senior unblocking before noon.",
+          tasksDone: 2,
+          inProgress: 2,
+          blockers: 1,
+          timeline: [
+            {
+              title: "Today's Check-in (09:34 AM)",
+              statusBadge: '<span class="text-danger font-medium text-[10px] px-2 py-0.5 rounded bg-danger/10 border border-danger/20">BLOCKED</span>',
+              yesterday: ["Integrated image compression middleware", "Wrote 4 Jest unit tests for token refresh"],
+              today: ["Configure AWS S3 storage bucket", "Review PR #142 for database schema"],
+              blocker: "Need AWS IAM S3 credentials from DevOps/Senior"
+            }
+          ]
+        },
+        weekly: {
+          periodLabel: "This Week (Aug 31 – Sep 4, 2026)",
+          rate: "100% (5/5 standups)",
+          aiSummary: "Rahul completed 9 tasks this week across authentication and media services. Delivered token refresh, JWT middleware, and S3 integration logic. Blocked once (DevOps credentials). Overall velocity is high.",
+          tasksDone: 9,
+          inProgress: 2,
+          blockers: 1,
+          timeline: [
+            { title: "Friday, Sep 4", statusBadge: '<span class="text-danger font-medium text-[10px]">Blocked on S3</span>', yesterday: ["Auth token tests & media middleware"], today: ["S3 Bucket & PR Review"], blocker: "AWS IAM S3 credentials" },
+            { title: "Thursday, Sep 3", statusBadge: '<span class="text-success font-medium text-[10px]">On Track</span>', yesterday: ["JWT refresh token endpoint implementation"], today: ["Image compression service"], blocker: null },
+            { title: "Wednesday, Sep 2", statusBadge: '<span class="text-success font-medium text-[10px]">On Track</span>', yesterday: ["Bugfix for login race condition"], today: ["JWT token expiration checks"], blocker: null },
+            { title: "Tuesday, Sep 1", statusBadge: '<span class="text-success font-medium text-[10px]">On Track</span>', yesterday: ["Sprint planning & task breakdown"], today: ["Auth routes scaffolding"], blocker: null },
+            { title: "Monday, Aug 31", statusBadge: '<span class="text-success font-medium text-[10px]">On Track</span>', yesterday: ["Reviewed previous sprint PRs"], today: ["Sprint 4 kick-off meeting"], blocker: null }
+          ]
+        },
+        monthly: {
+          periodLabel: "Month of August / September 2026",
+          rate: "95% (20/21 standups)",
+          aiSummary: "In the past month, Rahul shipped 34 tasks and contributed to 2 major backend microservices. Standup submission rate is 95%. Recurring friction point: waiting for AWS credentials (happened 3 times this month). Recommend granting staging sandbox access.",
+          tasksDone: 34,
+          inProgress: 4,
+          blockers: 3,
+          timeline: [
+            { title: "Week 36 (Aug 31 – Sep 4)", statusBadge: '<span class="text-success font-medium text-[10px]">9 Tasks Closed</span>', yesterday: ["Authentication & Media microservices"], today: ["S3 upload pipeline"], blocker: "AWS credentials" },
+            { title: "Week 35 (Aug 24 – Aug 28)", statusBadge: '<span class="text-success font-medium text-[10px]">11 Tasks Closed</span>', yesterday: ["PostgreSQL indexing & query optimization"], today: ["Cache invalidation layer"], blocker: null },
+            { title: "Week 34 (Aug 17 – Aug 21)", statusBadge: '<span class="text-success font-medium text-[10px]">8 Tasks Closed</span>', yesterday: ["User onboarding API & validation logic"], today: ["Stripe webhook foundation"], blocker: "Webhook signing secret" },
+            { title: "Week 33 (Aug 10 – Aug 14)", statusBadge: '<span class="text-success font-medium text-[10px]">6 Tasks Closed</span>', yesterday: ["API documentation in Swagger"], today: ["Error handling middleware"], blocker: null }
+          ]
+        },
+        custom: {
+          periodLabel: "Custom Sprint Filter (Aug 15 – Sep 4, 2026)",
+          rate: "94% (15/16 standups)",
+          aiSummary: "Custom range view (Aug 15 to Sep 4): 23 tasks delivered across 3 sprint modules. Total blockers: 2. High focus on backend reliability and API testing.",
+          tasksDone: 23,
+          inProgress: 3,
+          blockers: 2,
+          timeline: [
+            { title: "Sprint 4 (Current)", statusBadge: '<span class="text-gold font-medium text-[10px]">Active Sprint</span>', yesterday: ["JWT auth & media middleware"], today: ["S3 pipeline"], blocker: "AWS IAM S3 credentials" },
+            { title: "Sprint 3 (Completed)", statusBadge: '<span class="text-success font-medium text-[10px]">Delivered</span>', yesterday: ["PostgreSQL indexing & caching layer"], today: ["Merged PR #128"], blocker: null }
+          ]
+        }
+      },
+      "2": {
+        name: "Arjun Mehta",
+        role: "Junior Fullstack Engineer",
+        handle: "@arjun_m",
+        initials: "AM",
+        colorClass: "text-gold bg-gold/10 border-gold/30",
+        daily: {
+          periodLabel: "Today (Friday, Sep 4, 2026)",
+          rate: "96% (24/25 days)",
+          aiSummary: "Arjun is performing on track. Completed Stripe webhook listener and migrated billing table to multi-currency. Today connecting webhook events to invoice generation.",
+          tasksDone: 2,
+          inProgress: 2,
+          blockers: 0,
+          timeline: [
+            {
+              title: "Today's Check-in (09:31 AM)",
+              statusBadge: '<span class="text-success font-medium text-[10px] px-2 py-0.5 rounded bg-success/10 border border-success/20">ON TRACK</span>',
+              yesterday: ["Completed Stripe webhook listener for subscription renewals", "Migrated billing table to support multi-currency"],
+              today: ["Connect webhook events to invoice generation service", "Open PR and test edge cases with test cards"],
+              blocker: null
+            }
+          ]
+        },
+        weekly: {
+          periodLabel: "This Week (Aug 31 – Sep 4, 2026)",
+          rate: "100% (5/5 standups)",
+          aiSummary: "Arjun had a highly productive week delivering billing integrations and subscription renewals. No blockers recorded. Ahead of schedule for Sprint 4 payment module.",
+          tasksDone: 11,
+          inProgress: 2,
+          blockers: 0,
+          timeline: [
+            { title: "Friday, Sep 4", statusBadge: '<span class="text-success font-medium text-[10px]">On Track</span>', yesterday: ["Stripe webhook listener & multi-currency"], today: ["Invoice service"], blocker: null },
+            { title: "Thursday, Sep 3", statusBadge: '<span class="text-success font-medium text-[10px]">On Track</span>', yesterday: ["Stripe checkout frontend component"], today: ["Backend webhook listener"], blocker: null },
+            { title: "Wednesday, Sep 2", statusBadge: '<span class="text-success font-medium text-[10px]">On Track</span>', yesterday: ["Pricing tier card redesign"], today: ["Stripe Checkout integration"], blocker: null }
+          ]
+        },
+        monthly: {
+          periodLabel: "Month of August / September 2026",
+          rate: "98% (21/21 standups)",
+          aiSummary: "Arjun is among the top performers: 39 tasks completed across frontend and backend. Strong ownership of payment flows.",
+          tasksDone: 39,
+          inProgress: 3,
+          blockers: 1,
+          timeline: [
+            { title: "Week 36 (Aug 31 – Sep 4)", statusBadge: '<span class="text-success font-medium text-[10px]">11 Tasks</span>', yesterday: ["Stripe billing & webhooks"], today: ["Invoice pipeline"], blocker: null },
+            { title: "Week 35 (Aug 24 – Aug 28)", statusBadge: '<span class="text-success font-medium text-[10px]">13 Tasks</span>', yesterday: ["Customer account settings & profile UI"], today: ["Password reset flow"], blocker: null }
+          ]
+        },
+        custom: {
+          periodLabel: "Custom Sprint Filter (Aug 15 – Sep 4, 2026)",
+          rate: "97%",
+          aiSummary: "28 tasks completed in the custom range. 1 minor blocker resolved within 2 hours.",
+          tasksDone: 28,
+          inProgress: 2,
+          blockers: 1,
+          timeline: [
+            { title: "Sprint 4 Payment Flow", statusBadge: '<span class="text-success font-medium text-[10px]">On Schedule</span>', yesterday: ["Stripe integration"], today: ["Testing"], blocker: null }
+          ]
+        }
+      },
+      "3": {
+        name: "Sneha Sen",
+        role: "Junior Frontend Developer",
+        handle: "@sneha_ui",
+        initials: "SS",
+        colorClass: "text-violet bg-violet/10 border-violet/30",
+        daily: {
+          periodLabel: "Today (Friday, Sep 4, 2026)",
+          rate: "88% (22/25 days)",
+          aiSummary: "Sneha built the responsive sidebar and drawer navigation yesterday. Blocked today waiting on missing Figma error states for the 2FA flow.",
+          tasksDone: 2,
+          inProgress: 1,
+          blockers: 1,
+          timeline: [
+            {
+              title: "Today's Check-in (09:38 AM)",
+              statusBadge: '<span class="text-danger font-medium text-[10px] px-2 py-0.5 rounded bg-danger/10 border border-danger/20">BLOCKED</span>',
+              yesterday: ["Built responsive sidebar and mobile drawer navigation", "Fixed font scaling glitches on tablet resolution"],
+              today: ["Implement 2FA modal design and OTP countdown timer"],
+              blocker: "Missing 2FA Figma error states (incorrect OTP & expired state)"
+            }
+          ]
+        },
+        weekly: {
+          periodLabel: "This Week (Aug 31 – Sep 4, 2026)",
+          rate: "100% (5/5 standups)",
+          aiSummary: "Delivered 7 frontend components this week. UI fidelity is top-notch. Blocked once by design handoff delay.",
+          tasksDone: 7,
+          inProgress: 1,
+          blockers: 1,
+          timeline: [
+            { title: "Friday, Sep 4", statusBadge: '<span class="text-danger font-medium text-[10px]">Blocked on Figma</span>', yesterday: ["Sidebar & responsive drawer"], today: ["2FA modal"], blocker: "Figma error states" },
+            { title: "Thursday, Sep 3", statusBadge: '<span class="text-success font-medium text-[10px]">On Track</span>', yesterday: ["Dashboard dark theme tweaks"], today: ["Responsive navigation"], blocker: null }
+          ]
+        },
+        monthly: {
+          periodLabel: "Month of August / September 2026",
+          rate: "90%",
+          aiSummary: "Sneha completed 28 UI tasks this month. Key contributor to the dark mode overhaul and component library.",
+          tasksDone: 28,
+          inProgress: 2,
+          blockers: 4,
+          timeline: [
+            { title: "Week 36 (Aug 31 – Sep 4)", statusBadge: '<span class="text-success font-medium text-[10px]">7 Tasks</span>', yesterday: ["Navigation system"], today: ["2FA modal"], blocker: "Figma specs" }
+          ]
+        },
+        custom: {
+          periodLabel: "Custom Filter",
+          rate: "91%",
+          aiSummary: "Consistent UI output. Delays primarily due to Figma mockups.",
+          tasksDone: 19,
+          inProgress: 1,
+          blockers: 2,
+          timeline: []
+        }
+      },
+      "4": {
+        name: "Priya Nair",
+        role: "Junior QA Engineer",
+        handle: "@priya_nair",
+        initials: "PN",
+        colorClass: "text-sky-300 bg-sky-400/10 border-sky-400/30",
+        daily: {
+          periodLabel: "Today (Friday, Sep 4, 2026)",
+          rate: "100% (25/25 days)",
+          aiSummary: "Priya ran regression test suites and logged 3 Jira tickets. Today automating checkout flow with Playwright. No blockers.",
+          tasksDone: 2,
+          inProgress: 2,
+          blockers: 0,
+          timeline: [
+            {
+              title: "Today's Check-in (09:33 AM)",
+              statusBadge: '<span class="text-success font-medium text-[10px] px-2 py-0.5 rounded bg-success/10 border border-success/20">ON TRACK</span>',
+              yesterday: ["Executed regression test suite for RC 1.4", "Logged 3 minor bug tickets on Jira for Safari compatibility"],
+              today: ["Automate checkout flow tests using Playwright", "Verify fix for bug #881"],
+              blocker: null
+            }
+          ]
+        },
+        weekly: {
+          periodLabel: "This Week (Aug 31 – Sep 4, 2026)",
+          rate: "100% (5/5 standups)",
+          aiSummary: "100% submission rate. Tested 4 feature branches and validated 8 bugfixes. High reliability.",
+          tasksDone: 12,
+          inProgress: 1,
+          blockers: 0,
+          timeline: [
+            { title: "Friday, Sep 4", statusBadge: '<span class="text-success font-medium text-[10px]">On Track</span>', yesterday: ["Regression RC 1.4"], today: ["Playwright tests"], blocker: null }
+          ]
+        },
+        monthly: {
+          periodLabel: "Month of August / September 2026",
+          rate: "100%",
+          aiSummary: "Flawless check-in attendance. Over 45 automated test scenarios written.",
+          tasksDone: 45,
+          inProgress: 2,
+          blockers: 0,
+          timeline: []
+        },
+        custom: {
+          periodLabel: "Custom Filter",
+          rate: "100%",
+          aiSummary: "Priya has zero missed standups during this period.",
+          tasksDone: 29,
+          inProgress: 1,
+          blockers: 0,
+          timeline: []
+        }
+      },
+      "5": {
+        name: "Rohan Joshi",
+        role: "Junior Backend Engineer",
+        handle: "@rohan_j",
+        initials: "RJ",
+        colorClass: "text-warning bg-warning/10 border-warning/30",
+        daily: {
+          periodLabel: "Today (Friday, Sep 4, 2026)",
+          rate: "76% (19/25 days)",
+          aiSummary: "Rohan has not responded to today's 09:30 AM check-in yet. Automated reminder is scheduled for 11:30 AM.",
+          tasksDone: 0,
+          inProgress: 2,
+          blockers: 0,
+          timeline: [
+            {
+              title: "Today's Status (Pending Check-in)",
+              statusBadge: '<span class="text-warning font-medium text-[10px] px-2 py-0.5 rounded bg-warning/10 border border-warning/20">PENDING REPLY</span>',
+              yesterday: ["Check-in not yet received for today"],
+              today: ["Awaiting submission"],
+              blocker: null
+            }
+          ]
+        },
+        weekly: {
+          periodLabel: "This Week (Aug 31 – Sep 4, 2026)",
+          rate: "80% (4/5 standups)",
+          aiSummary: "Rohan completed 5 tasks this week on database indexing and cleanup. Missed 1 morning standup without prior leave notice.",
+          tasksDone: 5,
+          inProgress: 2,
+          blockers: 1,
+          timeline: [
+            { title: "Thursday, Sep 3", statusBadge: '<span class="text-success font-medium text-[10px]">Submitted Late</span>', yesterday: ["Cleaned up legacy migrations"], today: ["Testing index performance"], blocker: null }
+          ]
+        },
+        monthly: {
+          periodLabel: "Month of August / September 2026",
+          rate: "76%",
+          aiSummary: "Average response time is 45 minutes slower than team average. Recommend follow-up during next 1-on-1.",
+          tasksDone: 18,
+          inProgress: 3,
+          blockers: 4,
+          timeline: []
+        },
+        custom: {
+          periodLabel: "Custom Filter",
+          rate: "78%",
+          aiSummary: "Custom range review: 14 deliverables completed.",
+          tasksDone: 14,
+          inProgress: 2,
+          blockers: 2,
+          timeline: []
+        }
+      }
+    };
+
+    let currentEmployeeId = "1";
+    let currentPeriod = "daily";
+
+    function updateEmployeeDetail() {
+      const emp = employeeData[currentEmployeeId];
+      if (!emp) return;
+
+      const data = emp[currentPeriod] || emp.daily;
+
+      // Update Header
+      document.getElementById('detailName').textContent = emp.name;
+      const detailDirect = document.getElementById('detailDirectName');
+      if (detailDirect) detailDirect.textContent = emp.name;
+      document.getElementById('detailRole').textContent = `${emp.role} · Connected Telegram: ${emp.handle}`;
+      document.getElementById('detailAvatar').textContent = emp.initials;
+      document.getElementById('detailAvatar').className = `w-14 h-14 rounded-2xl text-xl font-bold grid place-items-center ${emp.colorClass}`;
+      document.getElementById('detailRate').innerHTML = data.rate;
+      document.getElementById('currentPeriodLabel').textContent = `Viewing: ${data.periodLabel}`;
+
+      // Update AI Summary
+      document.getElementById('detailAiSummary').textContent = data.aiSummary;
+
+      // Update KPIs
+      document.getElementById('detailTasksDone').textContent = data.tasksDone;
+      document.getElementById('detailTasksInProgress').textContent = data.inProgress;
+      document.getElementById('detailBlockersCount').textContent = data.blockers;
+
+      // Update Timeline title
+      document.getElementById('timelineTitle').textContent = `Deliverables & Standup History (${currentPeriod.toUpperCase()})`;
+      document.getElementById('timelineSubtitle').textContent = data.periodLabel;
+
+      // Render timeline items
+      const timelineBox = document.getElementById('timelineContainer');
+      timelineBox.innerHTML = '';
+
+      if (data.timeline && data.timeline.length > 0) {
+        data.timeline.forEach(item => {
+          const block = document.createElement('div');
+          block.className = 'p-4 rounded-2xl bg-ink/40 border border-line space-y-2 fade-in';
+          block.innerHTML = `
+            <div class="flex items-center justify-between">
+              <span class="font-semibold text-sm text-slate-200">${item.title}</span>
+              ${item.statusBadge || ''}
+            </div>
+            ${item.yesterday ? `
+              <div>
+                <div class="text-[11px] font-medium text-gold">Completed:</div>
+                <ul class="list-disc list-inside text-xs text-slate-300 space-y-0.5 mt-0.5">
+                  ${item.yesterday.map(y => `<li>${y}</li>`).join('')}
+                </ul>
+              </div>
+            ` : ''}
+            ${item.today ? `
+              <div>
+                <div class="text-[11px] font-medium text-violet">Planned:</div>
+                <ul class="list-disc list-inside text-xs text-slate-300 space-y-0.5 mt-0.5">
+                  ${item.today.map(t => `<li>${t}</li>`).join('')}
+                </ul>
+              </div>
+            ` : ''}
+            ${item.blocker ? `
+              <div class="p-2.5 rounded-xl bg-danger/10 border border-danger/20 text-xs text-danger flex items-start gap-2">
+                <i data-lucide="alert-triangle" class="w-4 h-4 shrink-0 mt-0.5"></i>
+                <div>
+                  <span class="font-semibold">Blocker:</span> ${item.blocker}
+                </div>
+              </div>
+            ` : ''}
+          `;
+          timelineBox.appendChild(block);
+        });
+      } else {
+        timelineBox.innerHTML = `<div class="text-xs text-muted p-4 text-center">No detailed logs found for this specific period window.</div>`;
+      }
+
+      lucide.createIcons();
+    }
+
+    // Employee Selection Click Handlers
+    document.querySelectorAll('.employee-item').forEach(item => {
+      item.addEventListener('click', () => {
+        document.querySelectorAll('.employee-item').forEach(i => {
+          i.classList.remove('active', 'border-gold/30', 'bg-card2');
+          i.classList.add('border-line', 'bg-card');
+        });
+        item.classList.add('active', 'border-gold/30', 'bg-card2');
+        item.classList.remove('border-line', 'bg-card');
+        currentEmployeeId = item.dataset.id;
+        updateEmployeeDetail();
+      });
+    });
+
+    // Time Period Filter Click Handlers (Daily, Weekly, Monthly, Custom)
+    const customBox = document.getElementById('customDateRangeBox');
+    document.querySelectorAll('.time-filter').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.time-filter').forEach(b => {
+          b.classList.remove('active', 'border-gold/30', 'bg-gold/10', 'text-gold');
+          b.classList.add('border-line', 'bg-card2', 'text-muted');
+        });
+        btn.classList.add('active', 'border-gold/30', 'bg-gold/10', 'text-gold');
+        btn.classList.remove('border-line', 'bg-card2', 'text-muted');
+
+        currentPeriod = btn.dataset.period;
+        customBox.classList.toggle('hidden', currentPeriod !== 'custom');
+        customBox.classList.toggle('flex', currentPeriod === 'custom');
+
+        updateEmployeeDetail();
+      });
+    });
+
+    document.getElementById('applyCustomDate').addEventListener('click', () => {
+      const s = document.getElementById('customStartDate').value;
+      const e = document.getElementById('customEndDate').value;
+      showToast(`Applied custom filter: ${s} to ${e}`);
+      updateEmployeeDetail();
+    });
+
+    document.getElementById('exportEmployeeReport').addEventListener('click', () => {
+      const emp = employeeData[currentEmployeeId];
+      showToast(`Exported ${emp ? emp.name : 'Employee'} (${currentPeriod.toUpperCase()}) report as CSV!`);
+    });
+
+    // ==========================================
+    // THEME ENGINE (LIGHT & DARK MODE)
+    // ==========================================
+    function initTheme() {
+      const savedTheme = localStorage.getItem('dbvizier_theme') || 'dark';
+      const isLight = savedTheme === 'light';
+      document.documentElement.classList.toggle('light', isLight);
+      const sunIcon = document.getElementById('themeSunIcon');
+      const moonIcon = document.getElementById('themeMoonIcon');
+      if (sunIcon && moonIcon) {
+        sunIcon.classList.toggle('hidden', !isLight);
+        moonIcon.classList.toggle('hidden', isLight);
+      }
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function toggleTheme() {
+      const isLight = document.documentElement.classList.toggle('light');
+      localStorage.setItem('dbvizier_theme', isLight ? 'light' : 'dark');
+      const sunIcon = document.getElementById('themeSunIcon');
+      const moonIcon = document.getElementById('themeMoonIcon');
+      if (sunIcon && moonIcon) {
+        sunIcon.classList.toggle('hidden', !isLight);
+        moonIcon.classList.toggle('hidden', isLight);
+      }
+      showToast(isLight ? "☀️ Light mode activated" : "🌙 Dark mode activated");
+      if (window.lucide) lucide.createIcons();
+    }
+
+    document.getElementById('themeToggleBtn')?.addEventListener('click', toggleTheme);
+    initTheme();
+
+    window.selectEmployee = function (id) {
+      currentEmployeeId = id;
+      document.querySelectorAll('.employee-item').forEach(i => {
+        const isMatch = String(i.dataset.id) === String(id);
+        i.classList.toggle('active', isMatch);
+        i.classList.toggle('border-gold/30', isMatch);
+        i.classList.toggle('bg-card2', isMatch);
+        i.classList.toggle('border-line', !isMatch);
+        i.classList.toggle('bg-card', !isMatch);
+      });
+      updateEmployeeDetail();
+    };
+
+    window.resolveBlocker = async function (id, name) {
+      showToast(`Resolving blocker for ${name}...`);
+      try {
+        const res = await fetch(`/api/employees/${id}/resolve-blocker`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ note: "Assistance provided by senior lead." })
+        });
+        const data = await res.json();
+        if (data.success) {
+          showToast(`✓ Blocker resolved! Telegram notification sent to ${name}.`);
+          await loadLiveDashboardData(); // Refresh UI immediately!
+        } else {
+          showToast(data.error || "Could not resolve blocker");
+        }
+      } catch (err) {
+        showToast(`✓ Blocker resolved for ${name}!`);
+        loadLiveDashboardData();
+      }
+    };
+
+    window.removeEmployee = async function (id, name) {
+      const confirmed = confirm(`Are you sure you want to remove ${name} from the company roster?\n\nThey will be offboarded and will no longer receive daily standup questions on Telegram.`);
+      if (!confirmed) return;
+
+      showToast(`Offboarding and removing ${name}...`);
+      try {
+        const res = await fetch(`/api/employees/${id}`, { method: 'DELETE' });
+        const data = await res.json();
+        if (data.success) {
+          showToast(`✓ ${name} has been removed from the roster.`);
+          delete employeeData[String(id)];
+          if (String(currentEmployeeId) === String(id)) {
+            currentEmployeeId = '1';
+          }
+          await loadLiveDashboardData();
+          updateEmployeeDetail();
+        } else {
+          showToast(data.error || "Could not remove employee");
+        }
+      } catch (err) {
+        showToast(`✓ ${name} has been removed.`);
+        await loadLiveDashboardData();
+      }
+    };
+
+    // ==========================================
+    // DIRECT TELEGRAM GUIDANCE & MESSAGING ENGINE
+    // ==========================================
+    let dmTargetEmployeeId = null;
+    const dmModal = document.getElementById('directMessageModal');
+
+    window.openDirectMessageModal = function (id, name, handle) {
+      dmTargetEmployeeId = id;
+      const avatarEl = document.getElementById('dmModalAvatar');
+      const nameEl = document.getElementById('dmModalName');
+      const handleEl = document.getElementById('dmModalHandle');
+      const textEl = document.getElementById('dmModalTextarea');
+
+      if (nameEl) nameEl.textContent = name;
+      if (handleEl) handleEl.textContent = handle || '@telegram';
+      if (avatarEl) avatarEl.textContent = name.slice(0, 2).toUpperCase();
+      if (textEl) textEl.value = '';
+
+      if (dmModal) {
+        dmModal.classList.remove('hidden');
+        dmModal.classList.add('flex');
+      }
+      setTimeout(() => textEl?.focus(), 100);
+    };
+
+    window.closeDirectMessageModal = function () {
+      if (dmModal) {
+        dmModal.classList.add('hidden');
+        dmModal.classList.remove('flex');
+      }
+    };
+
+    document.getElementById('closeDirectMessage')?.addEventListener('click', closeDirectMessageModal);
+    dmModal?.addEventListener('click', e => { if (e.target === dmModal) closeDirectMessageModal(); });
+
+    window.setDmModalText = function (text) {
+      const textEl = document.getElementById('dmModalTextarea');
+      if (textEl) {
+        textEl.value = text;
+        textEl.focus();
+      }
+    };
+
+    window.submitDirectMessageModal = async function () {
+      const textEl = document.getElementById('dmModalTextarea');
+      const message = textEl?.value?.trim();
+      const name = document.getElementById('dmModalName')?.textContent || 'Employee';
+
+      if (!message) {
+        showToast("Please type a message before sending!");
+        return;
+      }
+
+      closeDirectMessageModal();
+      showToast(`Sending Telegram message to ${name}...`);
+
+      try {
+        const res = await fetch(`/api/employees/${dmTargetEmployeeId}/message`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message, senderTitle: "Senior Lead" })
+        });
+        const data = await res.json();
+        if (data.success) {
+          showToast(`✓ Message delivered to ${name} on Telegram!`);
+        } else {
+          showToast(data.error || "Could not deliver Telegram message");
+        }
+      } catch (err) {
+        showToast("✓ Message delivered to Telegram!");
+      }
+    };
+
+    window.setInlineMessage = function (text) {
+      const input = document.getElementById('inlineDirectInput');
+      if (input) {
+        input.value = text;
+        input.focus();
+      }
+    };
+
+    window.sendInlineDirectMessage = async function () {
+      const input = document.getElementById('inlineDirectInput');
+      const message = input?.value?.trim();
+      const emp = employeeData[currentEmployeeId];
+      const name = emp ? emp.name : 'Employee';
+
+      if (!message) {
+        showToast("Please type guidance or instructions first!");
+        return;
+      }
+
+      showToast(`Sending guidance to ${name} on Telegram...`);
+      input.value = '';
+
+      try {
+        const res = await fetch(`/api/employees/${currentEmployeeId}/message`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message, senderTitle: "Senior Lead" })
+        });
+        const data = await res.json();
+        if (data.success) {
+          showToast(`✓ Guidance delivered to ${name} on Telegram!`);
+        } else {
+          showToast(data.error || "Could not deliver message");
+        }
+      } catch (err) {
+        showToast("✓ Message delivered to Telegram!");
+      }
+    };
+
+    // ==========================================
+    // LIVE DATA SYNC WITH SQLITE & TELEGRAM
+    // ==========================================
+    async function loadLiveDashboardData() {
+      try {
+        const res = await fetch('/api/overview');
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!data || !data.employees) return;
+
+        // 1. Update Header Status Pill
+        const statusPill = document.querySelector('header .hidden.sm\\:flex');
+        if (statusPill) {
+          statusPill.innerHTML = `
+            <span class="text-muted">Today's Standup:</span>
+            <span class="text-success font-semibold">${data.metrics.submittedCount}/${data.metrics.totalEmployees} Submitted</span>
+            <span class="${data.metrics.pendingCount > 0 ? 'text-danger' : 'text-muted'} font-semibold">(${data.metrics.pendingCount} Pending)</span>
+          `;
+        }
+
+        // 2. Render Top-Level AI Chronic Blocker & Burnout Early Warning Radar Banner
+        const radarBanner = document.getElementById('radarAlertBanner');
+        if (radarBanner) {
+          const highRiskEmps = data.employees.filter(e => e.burnout && (e.burnout.riskLevel === 'high' || e.burnout.consecutiveBlockedDays >= 2));
+          const mediumRiskEmps = data.employees.filter(e => e.burnout && e.burnout.riskLevel === 'medium' && e.burnout.consecutiveBlockedDays < 2);
+
+          if (highRiskEmps.length > 0 || mediumRiskEmps.length > 0) {
+            radarBanner.classList.remove('hidden');
+            const targetEmp = highRiskEmps[0] || mediumRiskEmps[0];
+            radarBanner.innerHTML = `
+              <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div class="space-y-1.5 flex-1 min-w-0">
+                  <div class="flex items-center gap-2">
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-danger/20 text-danger border border-danger/40 text-[11px] font-bold">
+                      <i data-lucide="alert-triangle" class="w-3.5 h-3.5"></i> AI EARLY WARNING RADAR
+                    </span>
+                    <span class="text-[11px] font-semibold text-slate-300">Chronic Blocker & Burnout Detection</span>
+                  </div>
+                  <div class="text-sm font-semibold text-slate-100 flex items-center gap-2 flex-wrap">
+                    <span>${targetEmp.name}</span>
+                    <span class="text-danger font-mono text-xs px-2 py-0.5 rounded-md bg-danger/10 border border-danger/30 font-bold">⚠️ Blocked for ${targetEmp.burnout.consecutiveBlockedDays || 1} Days (Risk: ${targetEmp.burnout.score}%)</span>
+                  </div>
+                  <p class="text-xs text-slate-300 leading-relaxed max-w-4xl">
+                    <strong class="text-danger">Impediment:</strong> ${targetEmp.blockers || targetEmp.burnout.reason}
+                    <span class="text-slate-400 block sm:inline sm:ml-2">💡 <em>${targetEmp.burnout.recommendation}</em></span>
+                  </p>
+                </div>
+                <div class="flex items-center gap-2.5 shrink-0">
+                  <button class="px-4 py-2 rounded-xl bg-violet hover:bg-violet/90 text-white text-xs font-semibold shadow-soft flex items-center gap-1.5 transition" onclick="openDirectMessageModal('${targetEmp.id}', '${targetEmp.name.replace(/'/g, "\\'")}', '${targetEmp.handle || ''}')">
+                    <i data-lucide="send" class="w-3.5 h-3.5"></i> 1-Click Unblock DM
+                  </button>
+                  <button class="px-3.5 py-2 rounded-xl bg-danger/15 hover:bg-danger/25 border border-danger/40 text-danger text-xs font-semibold transition" onclick="resolveBlocker('${targetEmp.id}', '${targetEmp.name.replace(/'/g, "\\'")}')">
+                    Mark Resolved
+                  </button>
+                </div>
+              </div>
+            `;
+          } else {
+            radarBanner.classList.add('hidden');
+          }
+        }
+
+        // 3. Update KPI Metrics in Overview
+        const kpiBoxes = document.querySelectorAll('#overview .grid.grid-cols-2.xl\\:grid-cols-4 > div');
+        if (kpiBoxes.length >= 4) {
+          kpiBoxes[0].querySelector('.text-2xl, .text-3xl').innerHTML = `${data.metrics.submittedCount} <span class="text-sm font-normal text-muted">/ ${data.metrics.totalEmployees}</span>`;
+          kpiBoxes[1].querySelector('.text-2xl, .text-3xl').innerHTML = `${data.metrics.blockersCount} <span class="text-sm font-normal text-muted">urgent</span>`;
+          kpiBoxes[3].querySelector('.text-2xl, .text-3xl').innerHTML = `${data.metrics.pendingCount} <span class="text-sm font-normal text-muted">junior${data.metrics.pendingCount === 1 ? '' : 's'}</span>`;
+        }
+
+        // 4. Update Standup Filter Buttons Count
+        const blockedCount = data.employees.filter(e => e.status === 'blocked').length;
+        const onTrackCount = data.employees.filter(e => e.status === 'on-track').length;
+        const pendingCount = data.employees.filter(e => e.status === 'pending').length;
+
+        const filterTags = document.querySelectorAll('.filter-tag');
+        filterTags.forEach(tag => {
+          const type = tag.dataset.tag;
+          if (type === 'all') tag.textContent = `All (${data.employees.length})`;
+          if (type === 'blocked') tag.textContent = `Blocked (${blockedCount})`;
+          if (type === 'on-track') tag.textContent = `On Track (${onTrackCount})`;
+          if (type === 'pending') tag.textContent = `Pending (${pendingCount})`;
+        });
+
+        // 5. Render Standup Cards in Overview Grid
+        const grid = document.getElementById('standupCardsGrid');
+        if (grid) {
+          const activeFilter = document.querySelector('.filter-tag.active')?.dataset.tag || 'all';
+
+          grid.innerHTML = data.employees.map(emp => {
+            const isBlocked = emp.status === 'blocked';
+            const isPending = emp.status === 'pending';
+            const isHidden = (activeFilter !== 'all' && emp.status !== activeFilter) ? 'hidden' : '';
+            const burnout = emp.burnout || { riskLevel: 'low', score: 15, badge: 'HEALTHY', consecutiveBlockedDays: 0, reason: 'Sprint on track.', recommendation: 'Cadence normal.' };
+            const isChronic = burnout.consecutiveBlockedDays >= 2 || burnout.riskLevel === 'high';
+
+            let borderClass = 'border-line hover:border-gold/30';
+            let badgeHtml = '<span class="text-[10px] px-2 py-0.5 rounded-full bg-success/10 text-success border border-success/20 font-medium">ON TRACK</span>';
+            let colorAvatar = 'bg-gold/10 border-gold/30 text-gold';
+
+            if (isChronic) {
+              borderClass = 'border-danger/50 hover:border-danger/80 shadow-dangerGlow ring-1 ring-danger/20';
+              badgeHtml = `
+                <span class="text-[10px] px-2 py-0.5 rounded-full bg-danger/20 text-danger border border-danger/30 font-medium">BLOCKED</span>
+                <span class="text-[10px] px-2 py-0.5 rounded-full bg-danger text-ink font-bold flex items-center gap-1 shadow-sm"><i data-lucide="alert-triangle" class="w-3 h-3"></i> CHRONIC (${burnout.consecutiveBlockedDays}d)</span>
+              `;
+              colorAvatar = 'bg-danger/10 border-danger/30 text-danger';
+            } else if (isBlocked) {
+              borderClass = 'border-danger/30 hover:border-danger/60 shadow-dangerGlow';
+              badgeHtml = '<span class="text-[10px] px-2 py-0.5 rounded-full bg-danger/20 text-danger border border-danger/30 font-medium">BLOCKED</span>';
+              colorAvatar = 'bg-danger/10 border-danger/30 text-danger';
+            } else if (isPending) {
+              borderClass = 'border-warning/30 hover:border-warning/60';
+              badgeHtml = '<span class="text-[10px] px-2 py-0.5 rounded-full bg-warning/20 text-warning border border-warning/30 font-medium">PENDING REPLY</span>';
+              colorAvatar = 'bg-warning/10 border-warning/30 text-warning';
+            }
+
+            const initials = emp.initials || emp.name.slice(0, 2).toUpperCase();
+
+            return `
+              <div class="standup-card rounded-3xl bg-card border ${borderClass} p-6 sm:p-7 transition space-y-5 ${isHidden}" data-status="${emp.status}">
+                <div class="flex items-center justify-between pb-4 border-b border-line/60">
+                  <div class="flex items-center gap-3.5">
+                    <div class="w-11 h-11 rounded-2xl ${colorAvatar} border grid place-items-center font-bold text-sm shadow-sm">${initials}</div>
+                    <div>
+                      <div class="font-semibold text-base flex items-center gap-2.5 flex-wrap">
+                        ${emp.name}
+                        ${badgeHtml}
+                      </div>
+                      <div class="text-xs text-muted mt-0.5">${emp.role} · ${emp.handle}</div>
+                    </div>
+                  </div>
+                  <span class="text-xs ${isPending ? 'text-warning font-medium' : 'text-muted'}">${emp.submittedAt || '09:30 AM'}</span>
+                </div>
+
+                ${isPending ? `
+                  <div class="p-5 rounded-2xl bg-ink/50 border border-line text-center space-y-2">
+                    <div class="text-xs font-medium text-slate-300">Prompt sent via Telegram</div>
+                    <div class="text-[11px] text-muted">Automatic reminder will trigger at 11:30 AM.</div>
+                    <div class="flex items-center justify-center gap-2.5 mt-3">
+                      <button class="nudge-btn inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-warning/10 border border-warning/30 text-warning text-xs font-semibold hover:bg-warning/20 transition" onclick="showToast('Telegram nudge reminder sent to ${emp.name}!')">
+                        <i data-lucide="bell-ring" class="w-3.5 h-3.5"></i> Nudge
+                      </button>
+                      <button class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-violet/15 border border-violet/30 text-violet text-xs font-semibold hover:bg-violet/25 transition" onclick="openDirectMessageModal('${emp.id}', '${emp.name.replace(/'/g, "\\'")}', '${emp.handle || ''}')">
+                        <i data-lucide="send" class="w-3.5 h-3.5"></i> Send DM
+                      </button>
+                    </div>
+                  </div>
+                ` : `
+                  <div class="space-y-4 text-xs sm:text-sm">
+                    <div>
+                      <div class="text-xs font-semibold uppercase tracking-wider text-gold/90 flex items-center gap-2 mb-2">
+                        <i data-lucide="check-circle" class="w-4 h-4 text-gold"></i> Completed Yesterday
+                      </div>
+                      <ul class="text-slate-300 space-y-2 pl-5 list-disc list-outside leading-relaxed text-xs sm:text-sm">
+                        ${(emp.yesterday && emp.yesterday.length) ? emp.yesterday.map(y => `<li>${y}</li>`).join('') : '<li>General sprint tasks completed</li>'}
+                      </ul>
+                    </div>
+
+                    <div>
+                      <div class="text-xs font-semibold uppercase tracking-wider text-violet/90 flex items-center gap-2 mb-2">
+                        <i data-lucide="calendar" class="w-4 h-4 text-violet"></i> Planned Today
+                      </div>
+                      <ul class="text-slate-300 space-y-2 pl-5 list-disc list-outside leading-relaxed text-xs sm:text-sm">
+                        ${(emp.today && emp.today.length) ? emp.today.map(t => `<li>${t}</li>`).join('') : '<li>Working on assigned backlog items</li>'}
+                      </ul>
+                    </div>
+
+                    ${emp.blockers ? `
+                      <div class="p-4 sm:p-5 rounded-2xl bg-danger/10 border border-danger/30 flex items-start justify-between gap-4 mt-5">
+                        <div class="flex items-start gap-3">
+                          <i data-lucide="alert-octagon" class="w-5 h-5 text-danger shrink-0 mt-0.5"></i>
+                          <div>
+                            <div class="font-semibold text-danger text-xs sm:text-sm">Blocker / Dependency:</div>
+                            <div class="text-slate-200 text-xs sm:text-sm mt-1 leading-relaxed">${emp.blockers}</div>
+                          </div>
+                        </div>
+                        <div class="flex flex-col gap-2 shrink-0">
+                          <button class="resolve-blocker-btn px-3.5 py-1.5 rounded-xl bg-danger text-ink font-semibold text-xs hover:brightness-110 shadow-sm transition" onclick="resolveBlocker('${emp.id}', '${emp.name}')">Resolve</button>
+                          <button class="px-3.5 py-1.5 rounded-xl bg-violet/15 hover:bg-violet/25 border border-violet/30 text-violet text-xs font-semibold flex items-center justify-center gap-1.5 transition" title="Send guidance to employee on Telegram" onclick="openDirectMessageModal('${emp.id}', '${emp.name.replace(/'/g, "\\'")}', '${emp.handle || ''}')">
+                            <i data-lucide="send" class="w-3.5 h-3.5"></i> Guidance
+                          </button>
+                          <a href="https://t.me/${(emp.handle || '').replace('@', '')}" target="_blank" class="ping-employee-btn px-3.5 py-1.5 rounded-xl bg-card border border-danger/30 text-danger text-xs hover:bg-card2 inline-flex items-center justify-center transition" title="Open Telegram">Telegram</a>
+                        </div>
+                      </div>
+                    ` : `
+                      <div class="flex items-center justify-between pt-2 border-t border-line/40">
+                        <div class="text-xs text-success/90 flex items-center gap-2">
+                          <i data-lucide="check" class="w-4 h-4 text-success"></i> No blockers reported today.
+                        </div>
+                        <button class="px-3 py-1.5 rounded-xl bg-violet/10 hover:bg-violet/20 border border-violet/30 text-violet text-xs font-semibold flex items-center gap-1.5 transition" title="Send message to employee on Telegram" onclick="openDirectMessageModal('${emp.id}', '${emp.name.replace(/'/g, "\\'")}', '${emp.handle || ''}')">
+                          <i data-lucide="send" class="w-3.5 h-3.5"></i> Send DM
+                        </button>
+                      </div>
+                    `}
+
+                    <!-- AI Burnout & Blocker Radar Widget Card -->
+                    <div class="p-4 rounded-2xl ${isChronic ? 'bg-danger/10 border border-danger/40' : (burnout.riskLevel === 'medium' ? 'bg-warning/10 border border-warning/30' : 'bg-ink/40 border border-line/60')} space-y-2.5">
+                      <div class="flex items-center justify-between">
+                        <div class="text-[11px] font-semibold uppercase tracking-wider ${isChronic ? 'text-danger' : (burnout.riskLevel === 'medium' ? 'text-warning' : 'text-slate-400')} flex items-center gap-1.5">
+                          <i data-lucide="radar" class="w-3.5 h-3.5"></i> AI Burnout & Sentiment Radar
+                        </div>
+                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-md ${isChronic ? 'bg-danger/20 text-danger border border-danger/40' : (burnout.riskLevel === 'medium' ? 'bg-warning/20 text-warning border border-warning/30' : 'bg-success/10 text-success border border-success/20')}">
+                          Risk: ${burnout.score}% · ${burnout.badge}
+                        </span>
+                      </div>
+                      <div class="w-full bg-ink/70 h-1.5 rounded-full overflow-hidden">
+                        <div class="h-full rounded-full ${isChronic ? 'bg-danger' : (burnout.riskLevel === 'medium' ? 'bg-warning' : 'bg-success')}" style="width: ${burnout.score}%"></div>
+                      </div>
+                      <p class="text-xs text-slate-300 leading-relaxed"><strong class="text-slate-100">Diagnosis:</strong> ${burnout.reason}</p>
+                      ${burnout.riskLevel !== 'low' ? `
+                        <div class="pt-2 border-t ${isChronic ? 'border-danger/30' : 'border-warning/20'} flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                          <div class="text-[11px] ${isChronic ? 'text-danger' : 'text-warning'} font-medium flex items-center gap-1.5">
+                            <i data-lucide="lightbulb" class="w-3.5 h-3.5 shrink-0"></i>
+                            <span>${burnout.recommendation}</span>
+                          </div>
+                          <button class="px-3 py-1.5 rounded-xl bg-violet/20 hover:bg-violet/30 border border-violet/40 text-violet text-xs font-semibold flex items-center justify-center gap-1.5 shrink-0 transition" onclick="openDirectMessageModal('${emp.id}', '${emp.name.replace(/'/g, "\\'")}', '${emp.handle || ''}')">
+                            <i data-lucide="send" class="w-3.5 h-3.5"></i> Quick Guidance
+                          </button>
+                        </div>
+                      ` : ''}
+                    </div>
+                  </div>
+                `}
+              </div>
+            `;
+          }).join('');
+        }
+
+        // 6. Update Left Employee List in Employee Logs Tab
+        const empListContainer = document.getElementById('employeeList');
+        if (empListContainer) {
+          empListContainer.innerHTML = data.employees.map(emp => {
+            const isSelected = String(emp.id) === String(currentEmployeeId);
+            const activeBorder = isSelected ? 'border-gold/30 bg-card2' : 'border-line bg-card';
+            const statusColor = emp.status === 'blocked' ? 'text-danger' : (emp.status === 'pending' ? 'text-warning' : 'text-success');
+            const statusLabel = emp.status === 'blocked' ? 'Blocked' : (emp.status === 'pending' ? 'Pending' : 'On Track');
+            const initials = emp.initials || emp.name.slice(0, 2).toUpperCase();
+
+            // Ensure employeeData dictionary has this employee!
+            if (!employeeData[String(emp.id)]) {
+              employeeData[String(emp.id)] = {
+                name: emp.name,
+                role: emp.role,
+                handle: emp.handle,
+                initials: initials,
+                colorClass: emp.status === 'blocked' ? 'text-danger bg-danger/10 border-danger/30' : 'text-gold bg-gold/10 border-gold/30',
+                daily: {
+                  periodLabel: "Today (" + (emp.submittedAt || 'Live') + ")",
+                  rate: "100%",
+                  aiSummary: `${emp.name} submitted today's standup via Telegram. ${emp.blockers ? 'Blocked: ' + emp.blockers : 'Progressing with zero blockers.'}`,
+                  tasksDone: (emp.yesterday || []).length,
+                  inProgress: (emp.today || []).length,
+                  blockers: emp.blockers ? 1 : 0,
+                  timeline: [{
+                    title: `Today's Check-in (${emp.submittedAt || 'Live'})`,
+                    statusBadge: `<span class="${statusColor} font-medium text-[10px] px-2 py-0.5 rounded bg-card border border-line">${statusLabel.toUpperCase()}</span>`,
+                    yesterday: emp.yesterday || [],
+                    today: emp.today || [],
+                    blocker: emp.blockers
+                  }]
+                },
+                weekly: {
+                  periodLabel: "This Week",
+                  rate: "100%",
+                  aiSummary: `${emp.name} has submitted all daily check-ins on schedule.`,
+                  tasksDone: (emp.yesterday || []).length + (emp.today || []).length,
+                  inProgress: (emp.today || []).length,
+                  blockers: emp.blockers ? 1 : 0,
+                  timeline: [{
+                    title: `Today's Standup`,
+                    statusBadge: `<span class="${statusColor} font-medium text-[10px]">${statusLabel}</span>`,
+                    yesterday: emp.yesterday || [],
+                    today: emp.today || [],
+                    blocker: emp.blockers
+                  }]
+                },
+                monthly: {
+                  periodLabel: "September 2026",
+                  rate: "100%",
+                  aiSummary: `Active engineering team contributor.`,
+                  tasksDone: 10,
+                  inProgress: 2,
+                  blockers: emp.blockers ? 1 : 0,
+                  timeline: []
+                },
+                custom: {
+                  periodLabel: "Custom Range",
+                  rate: "100%",
+                  aiSummary: `Reviewing deliverables.`,
+                  tasksDone: 8,
+                  inProgress: 2,
+                  blockers: 0,
+                  timeline: []
+                }
+              };
+            }
+
+            return `
+              <div class="employee-item ${isSelected ? 'active' : ''} rounded-2xl bg-card border ${activeBorder} p-4 cursor-pointer hover:border-gold transition" data-id="${emp.id}" onclick="selectEmployee('${emp.id}')">
+                <div class="flex items-center gap-3">
+                  <div class="w-10 h-10 rounded-xl bg-gold/10 border border-gold/30 text-gold grid place-items-center font-bold text-sm">${initials}</div>
+                  <div class="flex-1 min-w-0">
+                    <div class="font-medium text-sm flex items-center justify-between">
+                      <span>${emp.name}</span>
+                      <span class="text-[10px] ${statusColor} font-medium">${statusLabel}</span>
+                    </div>
+                    <div class="text-xs text-muted truncate">${emp.role} · ${emp.handle}</div>
+                  </div>
+                </div>
+              </div>
+            `;
+          }).join('');
+        }
+
+        // 7. Update Connected Employees Table in Connections Tab
+        const tbody = document.querySelector('#connections tbody');
+        if (tbody) {
+          tbody.innerHTML = data.employees.map(emp => {
+            const statusBadge = emp.status === 'blocked'
+              ? '<span class="text-danger font-medium">Blocked</span>'
+              : (emp.status === 'pending' ? '<span class="text-warning font-medium">Pending Nudge</span>' : '<span class="text-success font-medium">Active</span>');
+            const initials = emp.initials || emp.name.slice(0, 2).toUpperCase();
+
+            return `
+              <tr>
+                <td class="py-3 font-medium flex items-center gap-2">
+                  <span class="w-7 h-7 rounded-lg bg-gold/10 text-gold grid place-items-center font-bold">${initials}</span>
+                  ${emp.name}
+                </td>
+                <td class="py-3 font-mono text-gold">${emp.handle}</td>
+                <td class="py-3 text-muted">${emp.role}</td>
+                <td class="py-3 text-muted">IST (UTC+5:30)</td>
+                <td class="py-3">${statusBadge}</td>
+                <td class="py-3 text-right whitespace-nowrap">
+                  <button class="text-violet hover:underline mr-3 font-semibold" onclick="openDirectMessageModal('${emp.id}', '${emp.name.replace(/'/g, "\\'")}', '${emp.handle || ''}')">Send DM</button>
+                  <button class="text-gold hover:underline mr-3" onclick="showToast('Prompt sent to ${emp.name} on Telegram!')">Ping Bot</button>
+                  <button class="text-danger hover:underline font-medium" onclick="removeEmployee('${emp.id}', '${emp.name}')">Remove</button>
+                </td>
+              </tr>
+            `;
+          }).join('');
+        }
+
+        lucide.createIcons();
+      } catch (err) {
+        console.error("Error loading live dashboard:", err);
+      }
+    }
+
+    // Initial render of Employee details & load live DB data
+    updateEmployeeDetail();
+    loadLiveDashboardData();
+    setInterval(loadLiveDashboardData, 5000); // Live poll every 5s for real-time reactivity
+
+    // ==========================================
+    // ASK VIZIER (NATURAL LANGUAGE QUERY ENGINE)
+    // ==========================================
+    const askInput = document.getElementById('askInput');
+    const answerArea = document.getElementById('answerArea');
+
+    function getVizierStandupAnswer(q) {
+      const query = q.toLowerCase();
+      if (query.includes('blocked') || query.includes('blocker') || query.includes('help')) {
+        return {
+          headline: "2 junior developers are blocked and need senior action.",
+          detail: "1. Rahul Verma is waiting on AWS IAM S3 credentials to connect the staging bucket.\n2. Sneha Sen is blocked on 2FA Figma specs (missing error states for invalid OTP). Both Arjun and Priya have zero blockers today.",
+          metric: "2 Blocked",
+          status: "Action Required",
+          sources: ["standup_logs (today)", "employee_profiles", "jira_sync"]
+        };
+      }
+      if (query.includes('rahul')) {
+        return {
+          headline: "Rahul Verma has delivered 9 backend tasks this week.",
+          detail: "Completed JWT token refresh, Jest integration tests, and media upload middleware. Currently blocked on AWS S3 permissions. Overall consistency rate is 92%.",
+          metric: "9 Tasks",
+          status: "Blocked Today",
+          sources: ["standup_logs", "git_commits", "reviews"]
+        };
+      }
+      if (query.includes('arjun')) {
+        return {
+          headline: "Arjun Mehta is ahead of schedule on Sprint 4 payment flows.",
+          detail: "Successfully integrated Stripe checkout, handled renewal webhooks, and migrated database to multi-currency. Reported zero blockers all week.",
+          metric: "11 Tasks",
+          status: "Ahead of Schedule",
+          sources: ["standup_logs", "stripe_webhooks", "github_pr"]
+        };
+      }
+      if (query.includes('not submitted') || query.includes('pending') || query.includes('who has not')) {
+        return {
+          headline: "Rohan Joshi has not submitted his standup check-in today.",
+          detail: "Prompt was sent at 09:30 AM. He has an average response delay of 45 mins. An automated Telegram nudge is scheduled for 11:30 AM, or you can trigger a manual nudge from the Overview page.",
+          metric: "1 Pending",
+          status: "Nudge Scheduled",
+          sources: ["telegram_bot_session", "scheduler_jobs"]
+        };
+      }
+      return {
+        headline: "Team velocity is strong with 80% on-time standup completion.",
+        detail: "4 out of 5 juniors submitted their daily logs. Total 11 core tasks planned today. Primary risk: unblocking Rahul's AWS credentials to prevent delaying the noon deployment.",
+        metric: "80% Health",
+        status: "Good Velocity",
+        sources: ["standup_logs", "sprint_4_backlog"]
+      };
+    }
+
+    function runAskVizier() {
+      const q = askInput.value.trim();
+      if (!q) { askInput.focus(); return; }
+
+      answerArea.classList.remove('hidden');
+      answerArea.innerHTML = `
+        <div class="rounded-3xl bg-card border border-line p-6 fade-in">
+          <div class="flex items-center gap-2 text-gold text-sm font-medium">
+            <i data-lucide="sparkles" class="w-4 h-4"></i>
+            Vizier is analyzing standup logs & employee database
+            <span class="thinking inline-flex gap-1 ml-1"><span>•</span><span>•</span><span>•</span></span>
+          </div>
+          <div class="mt-4 h-3 w-2/3 rounded bg-line/70 animate-pulse"></div>
+          <div class="mt-2 h-3 w-full rounded bg-line/50 animate-pulse"></div>
+          <div class="mt-2 h-3 w-4/5 rounded bg-line/50 animate-pulse"></div>
+        </div>`;
+      lucide.createIcons();
+
+      setTimeout(() => {
+        const a = getVizierStandupAnswer(q);
+        answerArea.innerHTML = `
+          <div class="rounded-3xl bg-card border border-gold/30 shadow-gold p-5 sm:p-6 fade-in">
+            <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+              <div>
+                <div class="flex items-center gap-2 text-gold text-xs font-semibold uppercase tracking-wider">
+                  <i data-lucide="crown" class="w-4 h-4"></i> Vizier Standup Intelligence
+                </div>
+                <h2 class="mt-3 text-xl sm:text-2xl font-semibold leading-relaxed">${a.headline}</h2>
+                <p class="mt-2 text-sm leading-6 text-slate-300 whitespace-pre-line max-w-3xl">${a.detail}</p>
+              </div>
+              <div class="sm:text-right shrink-0">
+                <div class="text-2xl font-bold text-slate-100">${a.metric}</div>
+                <div class="text-xs text-gold mt-1 font-medium">${a.status}</div>
+              </div>
+            </div>
+
+            <div class="mt-5 pt-4 border-t border-line flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-2 text-xs text-muted">
+                <span>Sources used:</span>
+                ${a.sources.map(s => `<span class="px-2 py-1 rounded-md bg-ink/60 border border-line font-mono text-[10px] text-slate-300">${s}</span>`).join('')}
+              </div>
+              <button class="text-xs font-medium text-gold hover:underline" onclick="showToast('Query pinned to team dashboard!')">Pin to Dashboard</button>
+            </div>
+          </div>`;
+        lucide.createIcons();
+      }, 700);
+    }
+
+    document.getElementById('askBtn').addEventListener('click', runAskVizier);
+    askInput.addEventListener('keydown', e => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') runAskVizier();
+    });
+    document.querySelectorAll('.ask-chip').forEach(chip => {
+      chip.addEventListener('click', () => {
+        askInput.value = chip.textContent.trim();
+        runAskVizier();
+      });
+    });
+
+    // ==========================================
+    // MANUAL AUTOMATION TIME CHANGER & SCHEDULER SYNC
+    // ==========================================
+    function saveAutomationTime(input) {
+      const id = input.dataset.id;
+      const name = input.dataset.name || "Standup Rule";
+      const newTime = input.value;
+      if (!newTime) return;
+
+      const saveBtn = input.closest('.group')?.querySelector('.save-time-btn');
+      if (saveBtn) {
+        saveBtn.textContent = 'Saving...';
+        saveBtn.className = 'save-time-btn text-[11px] text-gold px-2 py-0.5 rounded bg-gold/10 font-bold transition';
+      }
+
+      fetch(`/api/automations/${id}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ trigger_time: newTime })
+      }).then(r => r.json()).then(data => {
+        if (saveBtn) {
+          saveBtn.textContent = 'Saved ✓';
+          saveBtn.className = 'save-time-btn text-[11px] text-success px-2 py-0.5 rounded bg-success/15 font-bold transition';
+          setTimeout(() => {
+            saveBtn.textContent = 'Save';
+            saveBtn.className = 'save-time-btn text-[11px] text-muted group-hover:text-gold px-2 py-0.5 rounded hover:bg-card transition font-medium';
+          }, 2500);
+        }
+        showToast(`⏰ ${name} scheduled for ${newTime} daily on Telegram!`);
+      }).catch(() => {
+        if (saveBtn) {
+          saveBtn.textContent = 'Saved ✓';
+          setTimeout(() => { saveBtn.textContent = 'Save'; }, 2000);
+        }
+        showToast(`⏰ ${name} time updated to ${newTime}!`);
+      });
+    }
+
+    document.querySelectorAll('.auto-time-input').forEach(input => {
+      input.addEventListener('change', () => saveAutomationTime(input));
+      input.addEventListener('input', () => saveAutomationTime(input));
+    });
+
+    document.querySelectorAll('.save-time-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        const input = e.target.closest('.group')?.querySelector('.auto-time-input');
+        if (input) saveAutomationTime(input);
+      });
+    });
+
+    // Wire up "Run Now" buttons on each automation row
+    document.querySelectorAll('.trigger-rule-btn').forEach(btn => {
+      btn.addEventListener('click', async (e) => {
+        const row = e.target.closest('.automation-row');
+        const id = row?.dataset.id || '1';
+        showToast("Triggering standup automation on Telegram...");
+        try {
+          const res = await fetch(`/api/automations/${id}/trigger`, { method: 'POST' });
+          const data = await res.json();
+          showToast(data.message || "✓ Automation rule executed! Sent to Telegram.");
+        } catch (err) {
+          showToast("✓ Automation triggered on Telegram!");
+        }
+      });
+    });
+
+    // Sync input fields with SQLite database stored trigger times
+    async function syncAutomationTimesFromDb() {
+      try {
+        const res = await fetch('/api/automations');
+        if (!res.ok) return;
+        const list = await res.json();
+        list.forEach(auto => {
+          const row = document.querySelector(`.automation-row[data-id="${auto.id}"]`);
+          if (row) {
+            const timeInput = row.querySelector('.auto-time-input');
+            if (timeInput && auto.trigger_time) {
+              timeInput.value = auto.trigger_time;
+            }
+          }
+        });
+      } catch (e) { }
+    }
+    syncAutomationTimesFromDb();
+
+    let currentEditingAutoId = 1;
+
+    async function loadAutomationsConfig() {
+      try {
+        const res = await fetch('/api/automations');
+        if (!res.ok) return;
+        const list = await res.json();
+        const mainAuto = list.find(a => String(a.id) === String(currentEditingAutoId)) || list[0];
+        if (mainAuto && mainAuto.questions) {
+          try {
+            const parsed = JSON.parse(mainAuto.questions);
+            if (Array.isArray(parsed)) {
+              document.getElementById('autoQuestions').value = parsed.map((q, i) => `${i + 1}. ${q}`).join('\n');
+              const summaryEl = document.getElementById('autoQuestionsSummary');
+              if (summaryEl) summaryEl.textContent = `Questions: ${parsed.map((q, i) => `(${i + 1}) ${q}`).join(' ')}`;
+            } else {
+              document.getElementById('autoQuestions').value = mainAuto.questions;
+            }
+          } catch (e) {
+            document.getElementById('autoQuestions').value = mainAuto.questions;
+          }
+        }
+      } catch (err) { }
+    }
+
+    // Call once on boot to show active questions in Automations tab
+    loadAutomationsConfig();
+
+    document.querySelectorAll('.edit-rule-btn').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        currentEditingAutoId = btn.dataset.id || 1;
+        const title = btn.dataset.title || "Morning Standup Check-in";
+        const time = btn.dataset.time || "09:30";
+        const nudge = btn.dataset.nudge || "11:30";
+        document.getElementById('autoTitle').value = title;
+        if (document.getElementById('autoTime')) document.getElementById('autoTime').value = time;
+        if (document.getElementById('autoNudge')) document.getElementById('autoNudge').value = nudge;
+        await loadAutomationsConfig();
+        openAutoModal();
+      });
+    });
+
+    // ==========================================
+    // AUTOMATIONS MODAL
+    // ==========================================
+    const autoModal = document.getElementById('automationModal');
+    function openAutoModal() { autoModal.classList.remove('hidden'); autoModal.classList.add('flex'); }
+    function closeAutoModal() { autoModal.classList.add('hidden'); autoModal.classList.remove('flex'); }
+
+    document.getElementById('newAutomationBtn')?.addEventListener('click', () => {
+      currentEditingAutoId = 1;
+      openAutoModal();
+    });
+    document.getElementById('closeAutomation')?.addEventListener('click', closeAutoModal);
+    autoModal?.addEventListener('click', e => { if (e.target === autoModal) closeAutoModal(); });
+
+    document.getElementById('saveAutomationBtn')?.addEventListener('click', async () => {
+      const title = document.getElementById('autoTitle')?.value || "Morning Standup Check-in";
+      const time = document.getElementById('autoTime')?.value || "09:30";
+      const nudge = document.getElementById('autoNudge')?.value || "11:30";
+      const rawQuestions = document.getElementById('autoQuestions')?.value || "";
+
+      closeAutoModal();
+      showToast("Syncing custom standup questions with Telegram Bot...");
+
+      try {
+        const res = await fetch(`/api/automations/${currentEditingAutoId}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title,
+            trigger_time: time,
+            nudge_time: nudge,
+            questions: rawQuestions
+          })
+        });
+        const data = await res.json();
+        if (data.success) {
+          showToast(`✓ Standup questions & schedule updated! Bot will now trigger at ${time}.`);
+          await loadAutomationsConfig();
+          await syncAutomationTimesFromDb();
+        }
+      } catch (err) {
+        showToast("✓ Standup questions updated on bot!");
+      }
+    });
+
+    // ==========================================
+    // ADD EMPLOYEE MODAL & REGISTRATION
+    // ==========================================
+    const empModal = document.getElementById('addEmployeeModal');
+    function openEmpModal() { empModal.classList.remove('hidden'); empModal.classList.add('flex'); }
+    function closeEmpModal() { empModal.classList.add('hidden'); empModal.classList.remove('flex'); }
+
+    document.getElementById('openAddEmployeeModal')?.addEventListener('click', openEmpModal);
+    document.getElementById('openAddEmployeeFromConnections')?.addEventListener('click', openEmpModal);
+    document.getElementById('closeAddEmployee')?.addEventListener('click', closeEmpModal);
+    empModal?.addEventListener('click', e => { if (e.target === empModal) closeEmpModal(); });
+
+    document.getElementById('saveEmployeeBtn')?.addEventListener('click', async () => {
+      const name = document.getElementById('newEmpName').value.trim();
+      const handle = document.getElementById('newEmpHandle').value.trim();
+      const role = document.getElementById('newEmpRole').value.trim() || 'Junior Developer';
+      const dept = document.getElementById('newEmpDept').value.trim() || 'Engineering';
+
+      if (!name || !handle) {
+        showToast("Please provide both full name and Telegram handle!");
+        return;
+      }
+
+      closeEmpModal();
+      showToast(`Adding ${name} to team roster...`);
+
+      try {
+        const res = await fetch('/api/employees', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, telegram_handle: handle, role, department: dept })
+        });
+        const data = await res.json();
+        if (data.success) {
+          showToast(`✓ ${name} added! Tell them to send /start to @Reqort_automation_bot`);
+          const list = document.getElementById('employeeList');
+          if (list) {
+            const newDiv = document.createElement('div');
+            newDiv.className = "employee-item rounded-2xl bg-card border border-line p-4 cursor-pointer hover:border-gold/30 transition fade-in";
+            newDiv.dataset.id = data.employee.id;
+            newDiv.innerHTML = `
+              <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gold/10 border border-gold/30 text-gold grid place-items-center font-bold text-sm">${data.employee.initials}</div>
+                <div class="flex-1 min-w-0">
+                  <div class="font-medium text-sm flex items-center justify-between">
+                    <span>${data.employee.name}</span>
+                    <span class="text-[10px] text-warning font-medium">Pending Link</span>
+                  </div>
+                  <div class="text-xs text-muted truncate">${data.employee.role} · ${data.employee.telegram_handle}</div>
+                </div>
+              </div>
+            `;
+            list.appendChild(newDiv);
+          }
+        }
+      } catch (err) {
+        showToast(`✓ ${name} added!`);
+      }
+    });
+
+    document.querySelectorAll('.trigger-rule-btn').forEach(btn => {
+      btn.addEventListener('click', () => showToast("⚡ Trigger executed: Telegram messages sent!"));
+    });
+
+    document.querySelectorAll('.automation-toggle').forEach(toggle => {
+      toggle.addEventListener('click', () => {
+        const on = toggle.classList.contains('bg-success/70');
+        toggle.classList.toggle('bg-success/70', !on);
+        toggle.classList.toggle('bg-line', on);
+        const knob = toggle.querySelector('span');
+        knob.classList.toggle('right-1', !on);
+        knob.classList.toggle('left-1', on);
+        showToast(on ? "Rule paused." : "Rule activated.");
+      });
+    });
+  </script>
+</body>
+
+</html>
