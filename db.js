@@ -79,6 +79,20 @@ function initDb() {
       )
     `);
 
+    // 6. Department-Specific Question Templates table
+    db.run(`
+      CREATE TABLE IF NOT EXISTS department_templates (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        department TEXT UNIQUE NOT NULL,
+        title TEXT NOT NULL,
+        description TEXT,
+        questions TEXT NOT NULL,
+        updated_at TEXT
+      )
+    `, () => {
+      seedDepartmentTemplates();
+    });
+
     // Check if seeded
     db.get(`SELECT COUNT(*) as count FROM employees`, (err, row) => {
       if (err) return console.error("Database check failed:", err);
@@ -86,6 +100,75 @@ function initDb() {
         seedDatabase();
       }
     });
+  });
+}
+
+function seedDepartmentTemplates() {
+  db.get(`SELECT COUNT(*) as count FROM department_templates`, (err, row) => {
+    if (err || (row && row.count > 0)) return;
+
+    console.log("Seeding default department-specific standup templates...");
+    const templates = [
+      {
+        department: "Backend",
+        title: "Backend & Core Architecture",
+        description: "Focus on API endpoints, database migrations, microservices, and server infrastructure.",
+        questions: JSON.stringify([
+          "Which backend services, APIs, or database migrations did you build yesterday?",
+          "What core backend endpoints, queries, or architecture tasks are you working on today?",
+          "Any database locks, AWS permissions, or third-party service blockers?"
+        ]),
+        updated_at: new Date().toISOString()
+      },
+      {
+        department: "Frontend",
+        title: "Frontend & UI/UX Engineering",
+        description: "Focus on Figma implementation, UI components, animations, and responsive browser testing.",
+        questions: JSON.stringify([
+          "What UI components, responsive pages, or styling did you implement yesterday?",
+          "What client-side views, state management, or animations are you building today?",
+          "Are you blocked by missing Figma specs, backend API contracts, or review feedback?"
+        ]),
+        updated_at: new Date().toISOString()
+      },
+      {
+        department: "Fullstack",
+        title: "Fullstack Product Delivery",
+        description: "Focus on end-to-end features, payment flows, customer-facing integrations.",
+        questions: JSON.stringify([
+          "What end-to-end features or fullstack PRs did you close yesterday?",
+          "What fullstack integrations, auth/payment flows, or views are you tackling today?",
+          "Any third-party webhook, API schema, or staging environment blockers?"
+        ]),
+        updated_at: new Date().toISOString()
+      },
+      {
+        department: "QA",
+        title: "QA & Test Automation",
+        description: "Focus on test case coverage, automated regressions, and release verification.",
+        questions: JSON.stringify([
+          "How many manual test cases or automated regression suites did you run yesterday?",
+          "Which sprint user stories and test automation scripts are you verifying today?",
+          "Any P0/P1 bugs, flaky tests, or staging environment downtime blocking you?"
+        ]),
+        updated_at: new Date().toISOString()
+      },
+      {
+        department: "DevOps",
+        title: "DevOps & Cloud Infrastructure",
+        description: "Focus on CI/CD pipelines, container orchestration, monitoring, and cloud cost.",
+        questions: JSON.stringify([
+          "What CI/CD pipelines, Docker/Kubernetes configs, or cloud infrastructure did you ship yesterday?",
+          "What server maintenance, cluster monitoring, or deployment tasks are planned today?",
+          "Any cloud resource limits, IAM permissions, or production alert blockers?"
+        ]),
+        updated_at: new Date().toISOString()
+      }
+    ];
+
+    const stmt = db.prepare(`INSERT OR IGNORE INTO department_templates (department, title, description, questions, updated_at) VALUES (?, ?, ?, ?, ?)`);
+    templates.forEach(t => stmt.run(t.department, t.title, t.description, t.questions, t.updated_at));
+    stmt.finalize();
   });
 }
 

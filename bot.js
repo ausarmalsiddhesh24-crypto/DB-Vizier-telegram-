@@ -30,7 +30,8 @@ function initBot(customToken) {
       const chatId = from.id.toString();
 
       // Check or register employee
-      db.get(`SELECT * FROM employees WHERE telegram_id = ? OR telegram_handle = ?`, [chatId, username], (err, emp) => {
+      db.get(`SELECT * FROM employees WHERE telegram_id = ? OR telegram_handle = ?`, [chatId, username], async (err, emp) => {
+        let userDept = 'Engineering';
         if (!emp) {
           // Auto register new junior
           db.run(
@@ -39,29 +40,37 @@ function initBot(customToken) {
           );
         } else {
           // Update chat id if needed
+          userDept = emp.department || 'Engineering';
           db.run(`UPDATE employees SET telegram_id = ? WHERE id = ?`, [chatId, emp.id]);
         }
+
+        await ctx.reply(
+          `👋 *Welcome to DBVizier Standup Bot, ${from.first_name}!*\n\n` +
+          `🏢 Department: *${userDept}*\n` +
+          `✅ You are connected to DBVizier telemetry.\n\n` +
+          `_Standup questions will be sent automatically at your team's scheduled trigger time._\n\n` +
+          `• Type /standup to submit your daily update at any time.\n` +
+          `• Type /status to review today's submission.`,
+          { parse_mode: 'Markdown' }
+        );
       });
-
-      const questionsPrompt = await getStandupQuestionsPrompt();
-
-      await ctx.reply(
-        `👋 Welcome to DBVizier Standup Bot, ${from.first_name}!\n\n` +
-        `Here are your team's standup check-in questions:\n\n` +
-        `${questionsPrompt}\n\n` +
-        `Type /standup whenever you want to submit your update now!`
-      );
     });
 
     // Standup command
-    bot.command('standup', async (ctx) => {
-      const questionsPrompt = await getStandupQuestionsPrompt();
-      await ctx.reply(
-        `📝 *Please reply with your daily update:*\n\n` +
-        `${questionsPrompt}\n\n` +
-        `_Reply directly with your answers (e.g. 1. ... 2. ... 3. ...)_`,
-        { parse_mode: 'Markdown' }
-      );
+    bot.command('standup', (ctx) => {
+      const chatId = ctx.from.id.toString();
+      const username = ctx.from.username ? `@${ctx.from.username}` : ctx.from.first_name;
+
+      db.get(`SELECT department FROM employees WHERE telegram_id = ? OR LOWER(telegram_handle) = LOWER(?)`, [chatId, username], async (err, emp) => {
+        const dept = emp?.department || 'Engineering';
+        const questionsPrompt = await getStandupQuestionsPrompt(dept);
+        await ctx.reply(
+          `📝 *Please reply with your daily update (${dept}):*\n\n` +
+          `${questionsPrompt}\n\n` +
+          `_Reply directly with your answers (e.g. 1. ... 2. ... 3. ...)_`,
+          { parse_mode: 'Markdown' }
+        );
+      });
     });
 
     // Status command
@@ -203,33 +212,56 @@ function initBot(customToken) {
   return bot;
 }
 
-// Helper: Fetch custom standup questions dynamically from SQLite
-async function getStandupQuestionsPrompt() {
+// Helper: Fetch custom standup questions dynamically from SQLite (department-aware)
+async function getStandupQuestionsPrompt(department) {
   return new Promise((resolve) => {
-    db.get(`SELECT questions FROM automations_config WHERE id = 1`, (err, row) => {
-      let questionsList = [
-        "What did you accomplish yesterday?",
-        "What are your core tasks for today?",
-        "Are there any blockers or dependencies stopping you?"
-      ];
+    const defaultQuestions = [
+      "What did you accomplish yesterday?",
+      "What are your core tasks for today?",
+      "Are there any blockers or dependencies stopping you?"
+    ];
 
-      if (row && row.questions) {
-        try {
-          const parsed = JSON.parse(row.questions);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            questionsList = parsed;
-          } else if (typeof row.questions === 'string') {
+    if (department) {
+      db.get(`SELECT questions FROM department_templates WHERE LOWER(department) = LOWER(?)`, [department], (dErr, dRow) => {
+        if (!dErr && dRow && dRow.questions) {
+          try {
+            const parsed = JSON.parse(dRow.questions);
+            if (Array.isArray(parsed) && parsed.length > 0) {
+              const emojis = ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣", "🔟"];
+              const formatted = parsed.map((q, idx) => `${emojis[idx] || (idx + 1) + '.'} ${q}`).join('\n');
+              return resolve(formatted);
+            }
+          } catch (e) {}
+        }
+
+        // Fallback to automations_config rule #1
+        fallbackToDefaultAuto();
+      });
+    } else {
+      fallbackToDefaultAuto();
+    }
+
+    function fallbackToDefaultAuto() {
+      db.get(`SELECT questions FROM automations_config WHERE id = 1`, (err, row) => {
+        let questionsList = defaultQuestions;
+        if (row && row.questions) {
+          try {
+            const parsed = JSON.parse(row.questions);
+            if (Array.isArray(parsed) && parsed.length > 0) {
+              questionsList = parsed;
+            } else if (typeof row.questions === 'string') {
+              questionsList = row.questions.split('\n').map(q => q.replace(/^\d+[\.\)]\s*/, '').trim()).filter(Boolean);
+            }
+          } catch (e) {
             questionsList = row.questions.split('\n').map(q => q.replace(/^\d+[\.\)]\s*/, '').trim()).filter(Boolean);
           }
-        } catch (e) {
-          questionsList = row.questions.split('\n').map(q => q.replace(/^\d+[\.\)]\s*/, '').trim()).filter(Boolean);
         }
-      }
 
-      const emojis = ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣", "🔟"];
-      const formatted = questionsList.map((q, idx) => `${emojis[idx] || (idx + 1) + '.'} ${q}`).join('\n');
-      resolve(formatted);
-    });
+        const emojis = ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣", "🔟"];
+        const formatted = questionsList.map((q, idx) => `${emojis[idx] || (idx + 1) + '.'} ${q}`).join('\n');
+        resolve(formatted);
+      });
+    }
   });
 }
 
@@ -243,7 +275,7 @@ async function nudgePendingEmployees() {
   return dispatchAutomationRule(2);
 }
 
-// Universal Automation Dispatcher: handles any configured rule (Standup check-in, Nudge, Weekly digest, Custom)
+// Universal Automation Dispatcher: handles any configured rule (Standup check-in, Nudge, Weekly digest, Custom) with Department-Specific Templates
 async function dispatchAutomationRule(automationId = 1) {
   if (!bot) {
     console.log(`[Simulation] Triggering automation #${automationId}...`);
@@ -254,20 +286,20 @@ async function dispatchAutomationRule(automationId = 1) {
     db.get(`SELECT * FROM automations_config WHERE id = ?`, [automationId], async (err, auto) => {
       if (err || !auto) return resolve({ success: false, error: "Rule not found" });
 
-      let questionsList = [];
+      let defaultQuestionsList = [];
       try {
         const parsed = JSON.parse(auto.questions);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          questionsList = parsed;
+          defaultQuestionsList = parsed;
         } else if (typeof auto.questions === 'string') {
-          questionsList = auto.questions.split('\n').map(q => q.replace(/^\d+[\.\)]\s*/, '').trim()).filter(Boolean);
+          defaultQuestionsList = auto.questions.split('\n').map(q => q.replace(/^\d+[\.\)]\s*/, '').trim()).filter(Boolean);
         }
       } catch (e) {
-        questionsList = auto.questions ? auto.questions.split('\n').map(q => q.replace(/^\d+[\.\)]\s*/, '').trim()).filter(Boolean) : [];
+        defaultQuestionsList = auto.questions ? auto.questions.split('\n').map(q => q.replace(/^\d+[\.\)]\s*/, '').trim()).filter(Boolean) : [];
       }
 
-      if (questionsList.length === 0) {
-        questionsList = [
+      if (defaultQuestionsList.length === 0) {
+        defaultQuestionsList = [
           "What did you accomplish yesterday?",
           "What are your core tasks for today?",
           "Are there any blockers or dependencies stopping you?"
@@ -276,40 +308,90 @@ async function dispatchAutomationRule(automationId = 1) {
 
       const isNudge = auto.id === 2 || auto.title.toLowerCase().includes('nudge') || auto.title.toLowerCase().includes('reminder');
 
-      // Fetch all real connected Telegram users (filtering out placeholder demo IDs)
-      db.all(`SELECT * FROM employees WHERE telegram_id IS NOT NULL AND length(telegram_id) >= 6 AND telegram_id NOT IN ('1001','1002','1003','1004','1005')`, async (empErr, rows) => {
-        let employeesToMessage = rows || [];
-        
-        console.log(`📢 Automation #${auto.id} ("${auto.title}") target recipients:`, employeesToMessage.map(e => `${e.name} (${e.telegram_id})`));
-
-        if (employeesToMessage.length === 0) {
-          console.warn("⚠️ No real connected Telegram users found to receive automation. Ensure employees sent /start to bot.");
-          return resolve({ success: true, count: 0, title: auto.title });
-        }
-
-        let sent = 0;
-        const emojis = ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣", "🔟"];
-        const formattedQuestions = questionsList.map((q, idx) => `${emojis[idx] || (idx + 1) + '.'} ${q}`).join('\n');
-
-        for (const emp of employeesToMessage) {
+      // Fetch all department-specific templates
+      db.all(`SELECT department, questions FROM department_templates`, (dtErr, deptRows) => {
+        const deptMap = {};
+        (deptRows || []).forEach(dr => {
           try {
-            let msgText;
-            if (isNudge) {
-              const nudgeMsg = questionsList[0] || "Gentle reminder: Please complete your daily standup check-in!";
-              msgText = `🔔 *Reminder for ${emp.name}*\n\n${nudgeMsg}\n\n_Reply directly with your updates or type /standup._ 🚀`;
-            } else {
-              msgText = `☀️ *${auto.title}* (DBVizier)\n\nHello ${emp.name}! Please share your daily updates:\n\n${formattedQuestions}\n\n_Reply directly to this message to log your standup._`;
+            const p = JSON.parse(dr.questions);
+            if (Array.isArray(p) && p.length > 0) {
+              deptMap[dr.department.toLowerCase()] = p;
             }
+          } catch (e) {}
+        });
 
-            await bot.telegram.sendMessage(emp.telegram_id, msgText, { parse_mode: 'Markdown' });
-            sent++;
-            console.log(`📤 Automation #${auto.id} ("${auto.title}") successfully delivered to ${emp.name} (${emp.telegram_id})`);
-          } catch (sendErr) {
-            console.warn(`Could not dispatch to ${emp.name} (${emp.telegram_id}):`, sendErr.message);
-          }
+        // Fetch real connected Telegram users (filtering placeholder demo IDs)
+        // If this is a Nudge/Reminder, ONLY select employees who haven't submitted today's standup!
+        const todayDateStr = new Date().toLocaleDateString('en-CA'); // e.g. "2026-09-07"
+        let empQuery = `SELECT * FROM employees WHERE telegram_id IS NOT NULL AND length(telegram_id) >= 6 AND telegram_id NOT IN ('1001','1002','1003','1004','1005')`;
+        const queryParams = [];
+
+        if (isNudge) {
+          empQuery += ` AND id NOT IN (
+            SELECT employee_id FROM standup_logs 
+            WHERE date = ? AND (submitted_at IS NOT NULL OR (raw_message IS NOT NULL AND trim(raw_message) != ''))
+          )`;
+          queryParams.push(todayDateStr);
         }
 
-        resolve({ success: true, count: sent, title: auto.title });
+        db.all(empQuery, queryParams, async (empErr, rows) => {
+          let employeesToMessage = rows || [];
+
+          if (isNudge) {
+            console.log(`🔔 Automation #${auto.id} ("${auto.title}") filtering for UNANSWERED employees on ${todayDateStr}. Pending count: ${employeesToMessage.length}`);
+            if (employeesToMessage.length === 0) {
+              console.log(`🎉 [Nudge Skipped] All connected employees have already answered today's standup! No reminders dispatched.`);
+              return resolve({
+                success: true,
+                count: 0,
+                title: auto.title,
+                message: "✓ All connected employees have already answered today's standup! No nudges needed."
+              });
+            }
+          } else {
+            console.log(`📢 Automation #${auto.id} ("${auto.title}") target recipients:`, employeesToMessage.map(e => `${e.name} [${e.department || 'Engineering'}] (${e.telegram_id})`));
+            if (employeesToMessage.length === 0) {
+              console.warn("⚠️ No real connected Telegram users found to receive automation. Ensure employees sent /start to bot.");
+              return resolve({
+                success: true,
+                count: 0,
+                title: auto.title,
+                message: "No connected Telegram users found. Ensure employees sent /start to bot."
+              });
+            }
+          }
+
+          let sent = 0;
+          const emojis = ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣", "🔟"];
+
+          for (const emp of employeesToMessage) {
+            try {
+              let msgText;
+              if (isNudge) {
+                const nudgeMsg = defaultQuestionsList[0] || "Gentle reminder: Please complete your daily standup check-in!";
+                msgText = `🔔 *Reminder for ${emp.name}*\n\n${nudgeMsg}\n\n_Reply directly with your updates or type /standup._ 🚀`;
+              } else {
+                const empDept = emp.department || 'Engineering';
+                const empQuestions = (emp.department && deptMap[emp.department.toLowerCase()]) || defaultQuestionsList;
+                const formattedQuestions = empQuestions.map((q, idx) => `${emojis[idx] || (idx + 1) + '.'} ${q}`).join('\n');
+                msgText = `☀️ *${auto.title} · ${empDept}* (DBVizier)\n\nHello ${emp.name}! Please share your daily standup updates:\n\n${formattedQuestions}\n\n_Reply directly to this message to log your standup._`;
+              }
+
+              await bot.telegram.sendMessage(emp.telegram_id, msgText, { parse_mode: 'Markdown' });
+              sent++;
+              console.log(`📤 Automation #${auto.id} ("${auto.title}") delivered to ${emp.name} [${emp.department || 'Engineering'}] (${emp.telegram_id})`);
+            } catch (sendErr) {
+              console.warn(`Could not dispatch to ${emp.name} (${emp.telegram_id}):`, sendErr.message);
+            }
+          }
+
+          resolve({
+            success: true,
+            count: sent,
+            title: auto.title,
+            message: `✓ "${auto.title}" sent to ${sent} employee(s).`
+          });
+        });
       });
     });
   });

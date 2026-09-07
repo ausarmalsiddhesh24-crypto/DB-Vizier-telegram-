@@ -23,22 +23,83 @@ initBot();
 // ==========================================
 // Checks SQLite automations_config every 3 seconds against current local system time (HH:MM)
 const firedTracker = {};
+const serverStartTime = Date.now();
+
+// Helper: Check if configured days (e.g. "Mon-Fri", "Fri", "Mon", "All") match today
+function isMatchingDay(configuredDays, dateObj = new Date()) {
+  if (!configuredDays || configuredDays.trim() === '' || configuredDays.toLowerCase() === 'all' || configuredDays.toLowerCase() === 'daily' || configuredDays.toLowerCase() === 'everyday') {
+    return true;
+  }
+  const dayIndex = dateObj.getDay(); // 0 = Sun, 1 = Mon, ..., 5 = Fri, 6 = Sat
+  const dayNames = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+  const fullDayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+  const currentShort = dayNames[dayIndex];
+  const currentFull = fullDayNames[dayIndex];
+
+  const conf = configuredDays.toLowerCase().trim();
+
+  // "Mon-Fri" or "Mon - Fri" or "Weekdays"
+  if (conf === 'mon-fri' || conf === 'mon - fri' || conf === 'weekdays') {
+    return dayIndex >= 1 && dayIndex <= 5;
+  }
+  if (conf === 'weekends') {
+    return dayIndex === 0 || dayIndex === 6;
+  }
+
+  // Comma or space separated: e.g. "Fri", "Friday", "Mon, Wed"
+  const tokens = conf.split(/[\s,]+/).map(t => t.trim().toLowerCase());
+  for (const token of tokens) {
+    if (token === currentShort || token === currentFull) {
+      return true;
+    }
+  }
+  return false;
+}
 
 function startAutomationScheduler() {
   console.log("⏰ Real-Time Dynamic Automation Engine initialized. Actively monitoring configured trigger times...");
   
+  // Seed current minute at boot so a restart during the trigger minute does not cause duplicate pings
+  const bootDate = new Date();
+  const bootHours = String(bootDate.getHours()).padStart(2, '0');
+  const bootMins = String(bootDate.getMinutes()).padStart(2, '0');
+  const bootMinuteStr = `${bootHours}:${bootMins}`;
+  const bootDateStr = bootDate.toLocaleDateString('en-CA');
+
+  db.all(`SELECT id, trigger_time FROM automations_config`, (err, rows) => {
+    if (!err && rows) {
+      rows.forEach(r => {
+        let t = (r.trigger_time || '').trim();
+        if (t.length === 4 && t[1] === ':') t = '0' + t;
+        if (t === bootMinuteStr) {
+          // Mark already handled for this minute on restart
+          firedTracker[`${r.id}_${bootDateStr}_${bootMinuteStr}`] = true;
+        }
+      });
+    }
+  });
+
   setInterval(() => {
+    // 5-second startup grace window to allow system to settle
+    if (Date.now() - serverStartTime < 5000) return;
+
     const now = new Date();
     const hours = String(now.getHours()).padStart(2, '0');
     const minutes = String(now.getMinutes()).padStart(2, '0');
     const currentTimeStr = `${hours}:${minutes}`; // e.g. "16:48"
-    const todayDateStr = now.toLocaleDateString('en-CA'); // e.g. "2026-09-04"
+    const todayDateStr = now.toLocaleDateString('en-CA'); // e.g. "2026-09-07"
 
     db.all(`SELECT * FROM automations_config WHERE is_active = 1`, async (err, automations) => {
       if (err || !automations) return;
 
       for (const auto of automations) {
         if (!auto.trigger_time) continue;
+
+        // 1. Day of the week check (e.g. Fri Weekly Recap must ONLY trigger on Fridays)
+        if (!isMatchingDay(auto.days, now)) {
+          continue; // Today is not the scheduled day of the week!
+        }
+
         let targetTime = auto.trigger_time.trim(); // e.g. "16:48" or "9:30"
         
         // Normalize single digit hours like "9:30" -> "09:30"
@@ -50,13 +111,27 @@ function startAutomationScheduler() {
           const fireKey = `${auto.id}_${todayDateStr}_${currentTimeStr}`;
           if (!firedTracker[fireKey]) {
             firedTracker[fireKey] = true;
-            console.log(`⏰ [AUTO-TRIGGER] Firing Automation #${auto.id} ("${auto.title}") at scheduled time ${currentTimeStr}!`);
 
-            const res = await dispatchAutomationRule(auto.id);
-            const timeNow = `${hours}:${minutes}`;
-            db.run(
-              `INSERT INTO activity_logs (type, title, description, timestamp) VALUES (?, ?, ?, ?)`,
-              ['cron', `Automated Trigger: ${auto.title}`, `Executed rule at ${currentTimeStr}. Dispatched to ${res.count} connected employee(s).`, timeNow]
+            // Check if already fired in activity_logs to prevent duplicate runs across restarts
+            db.get(
+              `SELECT id FROM activity_logs WHERE type = 'cron' AND title = ? AND description LIKE ? LIMIT 1`,
+              [`Automated Trigger: ${auto.title}`, `%at ${currentTimeStr}%`],
+              async (logErr, existingLog) => {
+                if (existingLog) {
+                  console.log(`ℹ️ [Scheduler] Automation #${auto.id} ("${auto.title}") already executed at ${currentTimeStr} today. Skipping.`);
+                  return;
+                }
+
+                console.log(`⏰ [AUTO-TRIGGER] Firing Automation #${auto.id} ("${auto.title}") at scheduled time ${currentTimeStr} (Day: ${auto.days || 'All'})!`);
+
+                const res = await dispatchAutomationRule(auto.id);
+                const timeNow = `${hours}:${minutes}`;
+                const autoDesc = res.message || `Executed rule at ${currentTimeStr}. Dispatched to ${res.count} connected employee(s).`;
+                db.run(
+                  `INSERT INTO activity_logs (type, title, description, timestamp) VALUES (?, ?, ?, ?)`,
+                  ['cron', `Automated Trigger: ${auto.title}`, autoDesc, timeNow]
+                );
+              }
             );
           }
         }
@@ -106,6 +181,7 @@ app.get('/api/overview', (req, res) => {
           name: r.name,
           handle: r.telegram_handle,
           role: r.role,
+          department: r.department || 'Engineering',
           initials: r.initials,
           status: r.standup_status || 'pending',
           submittedAt: r.submitted_at || 'Pending',
@@ -191,13 +267,14 @@ app.post('/api/employees', (req, res) => {
 
   const cleanHandle = telegram_handle.startsWith('@') ? telegram_handle : '@' + telegram_handle;
   const initials = name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase() || 'EM';
+  const dept = department || 'Engineering';
 
   db.run(
     `INSERT INTO employees (name, telegram_handle, role, department, initials, status) VALUES (?, ?, ?, ?, ?, 'pending')`,
-    [name, cleanHandle, role || 'Junior Developer', department || 'Engineering', initials],
+    [name, cleanHandle, role || 'Junior Developer', dept, initials],
     function (err) {
       if (err) return res.status(500).json({ error: err.message });
-      console.log(`👤 New employee registered: ${name} (${cleanHandle})`);
+      console.log(`👤 New employee registered: ${name} (${cleanHandle}, ${dept})`);
       res.json({
         success: true,
         employee: {
@@ -205,12 +282,57 @@ app.post('/api/employees', (req, res) => {
           name,
           telegram_handle: cleanHandle,
           role: role || 'Junior Developer',
+          department: dept,
           initials,
           status: 'pending'
         }
       });
     }
   );
+});
+
+// Edit / Update existing employee details (Name, Role, Department, Handle)
+app.put('/api/employees/:id', (req, res) => {
+  const empId = req.params.id;
+  const { name, telegram_handle, role, department } = req.body;
+
+  db.get(`SELECT * FROM employees WHERE id = ?`, [empId], (err, emp) => {
+    if (err || !emp) return res.status(404).json({ error: "Employee not found." });
+
+    const newName = name ? name.trim() : emp.name;
+    const cleanHandle = telegram_handle ? (telegram_handle.startsWith('@') ? telegram_handle.trim() : '@' + telegram_handle.trim()) : emp.telegram_handle;
+    const newRole = role ? role.trim() : emp.role;
+    const newDept = department ? department.trim() : (emp.department || 'Engineering');
+    const newInitials = newName.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase() || emp.initials;
+
+    db.run(
+      `UPDATE employees SET name = ?, telegram_handle = ?, role = ?, department = ?, initials = ? WHERE id = ?`,
+      [newName, cleanHandle, newRole, newDept, newInitials, empId],
+      function (updateErr) {
+        if (updateErr) return res.status(500).json({ error: updateErr.message });
+
+        const timeNow = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        db.run(
+          `INSERT INTO activity_logs (type, title, description, timestamp) VALUES (?, ?, ?, ?)`,
+          ['edit', `Profile Updated: ${newName}`, `Role set to "${newRole}", Department to "${newDept}".`, timeNow]
+        );
+
+        console.log(`👤 Employee #${empId} updated: ${newName} (${newRole} · ${newDept})`);
+        res.json({
+          success: true,
+          employee: {
+            id: Number(empId),
+            name: newName,
+            telegram_handle: cleanHandle,
+            role: newRole,
+            department: newDept,
+            initials: newInitials,
+            status: emp.status
+          }
+        });
+      }
+    );
+  });
 });
 
 // Remove / Offboard employee
@@ -251,10 +373,10 @@ app.post('/api/employees/:id/resolve-blocker', (req, res) => {
     // Update employee status in database
     db.run(`UPDATE employees SET status = 'on-track' WHERE id = ?`, [empId]);
 
-    // Update latest standup log to clear blocker and set status to on-track
+    // Update standup logs to clear active blocker and set status to on-track
     db.run(
       `UPDATE standup_logs SET status = 'on-track', blockers = NULL, risk_level = 'low'
-       WHERE id = (SELECT MAX(id) FROM standup_logs WHERE employee_id = ?)`,
+       WHERE employee_id = ?`,
       [empId],
       async function (updateErr) {
         if (updateErr) return res.status(500).json({ error: updateErr.message });
@@ -350,7 +472,7 @@ app.get('/api/automations', (req, res) => {
 });
 
 app.post('/api/automations/:id', (req, res) => {
-  const { title, trigger_time, questions, nudge_time, is_active } = req.body;
+  const { title, trigger_time, questions, nudge_time, is_active, days } = req.body;
   const id = req.params.id;
 
   let questionsJson = questions;
@@ -367,13 +489,14 @@ app.post('/api/automations/:id', (req, res) => {
          trigger_time = COALESCE(?, trigger_time),
          questions = COALESCE(?, questions),
          nudge_time = COALESCE(?, nudge_time),
-         is_active = COALESCE(?, is_active)
+         is_active = COALESCE(?, is_active),
+         days = COALESCE(?, days)
      WHERE id = ?`,
-    [title || null, trigger_time || null, questionsJson || null, nudge_time || null, is_active !== undefined ? is_active : null, id],
+    [title || null, trigger_time || null, questionsJson || null, nudge_time || null, is_active !== undefined ? is_active : null, days || null, id],
     function (err) {
       if (err) return res.status(500).json({ error: err.message });
-      console.log(`⏰ Automation #${id} updated: questions=${questionsJson || 'unchanged'}, time=${trigger_time || 'unchanged'}`);
-      res.json({ success: true, message: `Automation #${id} and questions updated successfully.` });
+      console.log(`⏰ Automation #${id} updated: days=${days || 'unchanged'}, questions=${questionsJson || 'unchanged'}, time=${trigger_time || 'unchanged'}`);
+      res.json({ success: true, message: `Automation #${id} updated successfully.` });
     }
   );
 });
@@ -384,12 +507,58 @@ app.post('/api/automations/:id/trigger', async (req, res) => {
   const result = await dispatchAutomationRule(autoId);
 
   const timeNow = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const triggerDesc = result.message || `Executed rule on demand from dashboard at ${timeNow}. Dispatched to ${result.count || 0} employee(s).`;
   db.run(
     `INSERT INTO activity_logs (type, title, description, timestamp) VALUES (?, ?, ?, ?)`,
-    ['cron', `Manual Trigger: ${result.title || 'Standup Rule'}`, `Executed rule on demand from dashboard at ${timeNow}. Dispatched to ${result.count || 0} employee(s).`, timeNow]
+    ['cron', `Manual Trigger: ${result.title || 'Standup Rule'}`, triggerDesc, timeNow]
   );
 
-  res.json({ success: true, message: `✓ "${result.title || 'Automation'}" triggered! Prompts dispatched to Telegram.`, result });
+  res.json({ success: true, message: result.message || `✓ "${result.title || 'Automation'}" triggered! Prompts dispatched to Telegram.`, result });
+});
+
+// Department Question Templates API
+app.get('/api/department-templates', (req, res) => {
+  db.all(`SELECT * FROM department_templates ORDER BY id ASC`, (err, rows) => {
+    if (err) return res.status(500).json({ error: err.message });
+    res.json(rows || []);
+  });
+});
+
+app.post('/api/department-templates/:department', (req, res) => {
+  const department = req.params.department;
+  const { title, description, questions } = req.body;
+
+  let questionsJson = questions;
+  if (Array.isArray(questions)) {
+    questionsJson = JSON.stringify(questions);
+  } else if (typeof questions === 'string' && questions.trim().length > 0 && !questions.startsWith('[')) {
+    const qArray = questions.split('\n').map(q => q.replace(/^\d+[\.\)]\s*/, '').trim()).filter(Boolean);
+    questionsJson = JSON.stringify(qArray);
+  }
+
+  const nowStr = new Date().toISOString();
+  db.run(
+    `INSERT INTO department_templates (department, title, description, questions, updated_at)
+     VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(department) DO UPDATE SET
+       title = COALESCE(excluded.title, department_templates.title),
+       description = COALESCE(excluded.description, department_templates.description),
+       questions = COALESCE(excluded.questions, department_templates.questions),
+       updated_at = excluded.updated_at`,
+    [department, title || `${department} Team`, description || '', questionsJson || '[]', nowStr],
+    function (err) {
+      if (err) return res.status(500).json({ error: err.message });
+
+      const timeNow = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      db.run(
+        `INSERT INTO activity_logs (type, title, description, timestamp) VALUES (?, ?, ?, ?)`,
+        ['config', `Template Saved: ${department}`, `Updated standup question template for ${department} department.`, timeNow]
+      );
+
+      console.log(`📋 Department standup template for "${department}" updated.`);
+      res.json({ success: true, message: `Questions for ${department} department saved successfully.` });
+    }
+  );
 });
 
 // 6. Activity log

@@ -4,16 +4,25 @@
  */
 
 async function parseStandupMessage(rawMessage, employeeName) {
-  // If a GEMINI_API_KEY or OPENAI_API_KEY is supplied, we can invoke the LLM
+  // 1. Try OpenAI if OPENAI_API_KEY is supplied
+  if (process.env.OPENAI_API_KEY) {
+    try {
+      return await parseWithOpenAI(rawMessage, employeeName);
+    } catch (err) {
+      console.warn("OpenAI API call failed, falling back:", err.message);
+    }
+  }
+
+  // 2. Try Google Gemini if GEMINI_API_KEY is supplied
   if (process.env.GEMINI_API_KEY) {
     try {
       return await parseWithGemini(rawMessage, employeeName);
     } catch (err) {
-      console.warn("Gemini API call failed, falling back to local heuristic parser:", err.message);
+      console.warn("Gemini API call failed, falling back:", err.message);
     }
   }
 
-  // Intelligent local NLP heuristic parser
+  // 3. Fallback to built-in intelligent local NLP heuristic parser (always works offline & free)
   return parseWithLocalHeuristics(rawMessage);
 }
 
@@ -160,6 +169,40 @@ Return ONLY valid JSON matching this schema:
   return JSON.parse(textOutput);
 }
 
+async function parseWithOpenAI(rawMessage, employeeName) {
+  // Structure for OpenAI GPT API
+  const prompt = `You are an AI standup parser. Extract structured standup info from this junior employee reply:
+Employee: ${employeeName}
+Message: "${rawMessage}"
+
+Return ONLY valid JSON matching this schema:
+{
+  "yesterday_tasks": ["array of completed task strings"],
+  "today_tasks": ["array of planned task strings"],
+  "blockers": "string describing blocker or null if none",
+  "status": "blocked" or "on-track",
+  "risk_level": "low" or "medium" or "high"
+}`;
+
+  const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Authorization": `Bearer ${process.env.OPENAI_API_KEY}`
+    },
+    body: JSON.stringify({
+      model: process.env.OPENAI_MODEL || "gpt-4o-mini",
+      messages: [{ role: "user", content: prompt }],
+      response_format: { type: "json_object" },
+      temperature: 0.2
+    })
+  });
+
+  const data = await response.json();
+  const textOutput = data.choices?.[0]?.message?.content;
+  return JSON.parse(textOutput);
+}
+
 /**
  * AI Sentiment & Burnout Risk Analyzer
  * Detects chronic blockers, frustration/stress keywords, and prolonged impediments.
@@ -179,7 +222,7 @@ function analyzeBurnoutRisk(logs, employeeName) {
   // Count consecutive blocked days starting from the latest
   let consecutiveBlockedDays = 0;
   for (const log of logs) {
-    if (log.status === 'blocked' || log.blockers) {
+    if (log.status === 'blocked' || (log.blockers && log.blockers.trim().length > 0)) {
       consecutiveBlockedDays++;
     } else {
       break;
@@ -187,13 +230,14 @@ function analyzeBurnoutRisk(logs, employeeName) {
   }
 
   const latestLog = logs[0] || {};
+  const isCurrentlyBlocked = latestLog.status === 'blocked' || (latestLog.blockers && latestLog.blockers.trim().length > 0);
   const rawText = ((latestLog.raw_message || '') + ' ' + (latestLog.blockers || '')).toLowerCase();
 
   const stressKeywords = [
     "overwhelmed", "struggling", "stuck", "confused", "exhausted",
     "working late", "no progress", "frustrated", "impossible", "blocked again"
   ];
-  const hasStressSentiment = stressKeywords.some(kw => rawText.includes(kw));
+  const hasStressSentiment = isCurrentlyBlocked && stressKeywords.some(kw => rawText.includes(kw));
 
   let riskLevel = "low";
   let score = 15;
@@ -207,7 +251,7 @@ function analyzeBurnoutRisk(logs, employeeName) {
     badge = "ATTENTION NEEDED";
     reason = `Blocked for ${consecutiveBlockedDays} consecutive check-ins${hasStressSentiment ? ' with stress/frustration indicators' : ''}.`;
     recommendation = `1-on-1 Recommended. Pair with senior engineer to unblock immediately.`;
-  } else if (consecutiveBlockedDays === 1 || hasStressSentiment) {
+  } else if (consecutiveBlockedDays === 1 || (isCurrentlyBlocked && hasStressSentiment)) {
     riskLevel = "medium";
     score = 55;
     badge = "ACTIVE BLOCKER";
